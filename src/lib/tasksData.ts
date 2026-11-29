@@ -1,7 +1,7 @@
 import "server-only";
 import { DS } from "./config";
 import { addDays } from "./dates";
-import { LEARNING_AREAS, type NewTask, type PlannerTask } from "./tasks";
+import type { NewTask, PlannerTask } from "./tasks";
 import { date, getPage, hasNotion, notion, queryAll, select, text, w, type Page } from "./notion";
 
 const useMock = () => !hasNotion() && process.env.MOCK === "1";
@@ -24,15 +24,14 @@ function mockList(day: string): PlannerTask[] {
     { id: "00000000-0000-4000-8000-000000000501", title: "繳電費", area: "💰 Finance", due: addDays(day, -1), status: "Queued", priority: "High", url: "#" },
     { id: "00000000-0000-4000-8000-000000000502", title: "買洗衣精", area: "🏠 Life", due: day, status: "Queued", priority: null, url: "#" },
     { id: "00000000-0000-4000-8000-000000000503", title: "更新履歷", area: "💼 Job Search", due: null, status: "In progress", priority: "Medium", url: "#" },
+    { id: "00000000-0000-4000-8000-000000000505", title: "交日文作文", area: "🇯🇵 Japanese", due: day, status: "Queued", priority: "High", url: "#" },
     { id: "00000000-0000-4000-8000-000000000504", title: "代購：寄出 3 件", area: "🛍 Proxy Shopping", due: addDays(day, 3), status: "Queued", priority: null, url: "#" },
   ];
   return mockTasks;
 }
 
-const notLearning = LEARNING_AREAS.map((a) => ({ property: "Area", select: { does_not_equal: a } }));
-
 /**
- * 學習以外的待辦：沒完成的（到期日在 day+7 以前、或 Status 是 Today／In progress、或沒有到期日但在進行中）
+ * 全部 Area 的待辦（學習類也在這裡，2026-11-29 合成一個清單）：沒完成的（到期日在 day+7 以前、或 Status 是 Today／In progress、或沒有到期日但在進行中）
  * ＋今天完成的。分組、篩選在 tasks.ts。
  */
 export async function getPlannerTasks(day: string): Promise<{ open: PlannerTask[]; doneToday: PlannerTask[] }> {
@@ -45,7 +44,6 @@ export async function getPlannerTasks(day: string): Promise<{ open: PlannerTask[
       DS.tasks,
       {
         and: [
-          ...notLearning,
           { property: "Status", status: { does_not_equal: "Done" } },
           { property: "Status", status: { does_not_equal: "Cancelled" } },
           {
@@ -60,7 +58,7 @@ export async function getPlannerTasks(day: string): Promise<{ open: PlannerTask[
       [{ property: "Due", direction: "ascending" }],
       100,
     ),
-    queryAll(DS.tasks, { and: [...notLearning, { property: "Status", status: { equals: "Done" } }, { property: "Completed at", date: { equals: day } }] } as never, undefined, 50),
+    queryAll(DS.tasks, { and: [{ property: "Status", status: { equals: "Done" } }, { property: "Completed at", date: { equals: day } }] } as never, undefined, 50),
   ]);
   return { open: open.map(toTask), doneToday: done.map(toTask) };
 }

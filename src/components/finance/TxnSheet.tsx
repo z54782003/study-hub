@@ -1,5 +1,5 @@
 "use client";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { CURRENCIES, PAYMENTS, catLabel, money, normDesc, type Category, type Currency, type Txn, type TxnType } from "@/lib/finance";
@@ -12,8 +12,6 @@ export function openTxnSheet(txn?: Txn) {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: txn ?? null }));
 }
 
-/** 右下角「＋」只出現在底部沒有其他按鈕的頁面（今日頁卡片上已經有「記一筆」，而且「＋」會蓋到日記的送出鈕） */
-const FAB_PATHS = ["/history", "/ja", "/en", "/review", "/mistakes"];
 
 const KIND_ORDER = ["Variable", "Fixed", "Irregular"] as const;
 const KIND_LABEL: Record<string, string> = { Variable: "日常", Fixed: "固定", Irregular: "不定期" };
@@ -25,7 +23,6 @@ function blank(meta: Meta | null): Form {
 }
 
 export function TxnSheetHost() {
-  const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Txn | null>(null);
@@ -143,22 +140,9 @@ export function TxnSheetHost() {
   const cats = meta?.categories ?? [];
   const chips = (meta?.recent ?? []).flatMap((id) => cats.filter((c) => c.id === id)).slice(0, 4);
   const amountOk = Number(form.amount.replace(/[,，]/g, "")) > 0;
-  const showFab = FAB_PATHS.includes(path);
 
   return (
     <>
-      {showFab && (
-        <button
-          type="button"
-          onClick={() => openTxnSheet()}
-          aria-label="記一筆帳"
-          className="fixed right-4 bottom-[calc(49px+env(safe-area-inset-bottom)+16px)] z-30 grid size-14 place-items-center rounded-full bg-accent text-on-accent shadow-cta md:right-[max(1rem,calc(50%-380px+1rem))]"
-        >
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </button>
-      )}
 
       {toast && (
         <div role="status" className="fixed inset-x-0 top-[max(env(safe-area-inset-top),0.75rem)] z-50 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm font-semibold text-bg shadow-cta">

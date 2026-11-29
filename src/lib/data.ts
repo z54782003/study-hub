@@ -896,42 +896,9 @@ export async function getToday(day = today()): Promise<TodayData> {
     safe("N3 單字", () => n3WordsActive(day), false),
     // 過去的日子：今天的文型只記當天，回看不到
     past ? ([] as string[]) : safe("N3 文法", () => todaysGrammarNames(day), [] as string[]),
-    // Life Planner 的 Tasks：日文／學習類、今天到期或逾期、還沒完成的
-    past
-      ? ([] as Page[])
-      : safe(
-          "Tasks",
-          () =>
-            queryAll(
-              DS.tasks,
-              {
-                and: [
-                  { or: TASK_AREAS.map((a) => ({ property: "Area", select: { equals: a } })) },
-                  { property: "Due", date: { on_or_before: day } },
-                  { property: "Status", status: { does_not_equal: "Done" } },
-                  { property: "Status", status: { does_not_equal: "Cancelled" } },
-                ],
-              },
-              [{ property: "Due", direction: "ascending" }],
-              10,
-            ),
-          [] as Page[],
-        ),
-    // 今天打勾完成的也留著（可以取消）
-    past
-      ? ([] as Page[])
-      : safe(
-          "Tasks",
-          () =>
-            queryAll(DS.tasks, {
-              and: [
-                { or: TASK_AREAS.map((a) => ({ property: "Area", select: { equals: a } })) },
-                { property: "Status", status: { equals: "Done" } },
-                { property: "Completed at", date: { equals: day } },
-              ],
-            }),
-          [] as Page[],
-        ),
+    // Life Planner 的 Tasks 移到今日頁的「待辦」卡（tasksData.ts，全部 Area 一個清單），這裡不再讀
+    [] as Page[],
+    [] as Page[],
   ]);
   const tedPage = ted.find((p) => !text(p, "Talk").includes("模板"));
   const note = notes[0];

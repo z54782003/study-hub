@@ -4,6 +4,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { TxnSheetHost } from "@/components/finance/TxnSheet";
+import { QuickAdd } from "@/components/QuickAdd";
 
 export const metadata: Metadata = {
   title: "Study Hub",
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </main>
         <BottomNav />
         <TxnSheetHost />
+        <QuickAdd />
         <ServiceWorker />
       </body>
     </html>
