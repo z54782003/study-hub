@@ -18,6 +18,7 @@
  *       全部日文單字。可以隨時 Ctrl-C，做完手上那個字就停；再跑一次會從沒做完的接著做
  *       （Notion 上已經有、內容沒變的音檔不會重產也不會重傳）。
  *   --force 不管 Notion 上有沒有，全部重產；--limit N 只做前 N 個字。
+ *   --page <page id>（可重複、或用逗號分隔）只做這幾頁；配 --force 重產比對規則改了之後會變的那幾個字。
  *
  * 輸出（audio-out/，不進 git）：
  *   report-*.csv       每個音檔一列：我的讀音、引擎讀音、聲調、引擎重音、判定
@@ -393,7 +394,8 @@ async function run(notion: Client, lessons: string[], speakerName: string) {
     console.log("\n收到 Ctrl-C：做完這個字就停（再按一次立刻結束）。下次執行會接著做。");
   });
 
-  const pages = (await queryPages(notion, lessons)).slice(0, limit);
+  const onlyPages = new Set(opts("page").flatMap((p) => p.split(",")).map((p) => p.replace(/-/g, "").trim()).filter(Boolean));
+  const pages = (await queryPages(notion, lessons)).filter((p) => !onlyPages.size || onlyPages.has(p.id.replace(/-/g, ""))).slice(0, limit);
   console.log(`${lessons.length ? lessons.join("、") : "全部日文單字"}：${pages.length} 個字`);
   const rows: Row[] = [];
   const keepRows: string[][] = [];
