@@ -58,6 +58,7 @@
   - TED＝TED Log 這一季有「完成日」的支數；days＝這一季有作答、或 Journal 勾了「🇯🇵 Class Review」的天數；backlog＝Target −「初級」還是「未複習」的課堂筆記篇數。
   - 其他關鍵結果照 Notion 填的 Current 顯示，不寫回。每季要在 Goals 新增下一季的 KR（Period 選 Q1 2027…）。
 - **今日頁的 Tasks**：📅 Tasks（`DS.tasks`）裡 Area 是 🇯🇵 Japanese／📚 Learning、Due ≤ 今天、Status 不是 Done／Cancelled 的，放在「有空再做」最後；打勾寫回 Notion（Status＝Done、Completed at＝今天；取消改回原本的 Status、清掉 Completed at），今天完成的當天還留在清單上。
+- **待辦卡**（2026-11-29 起，`src/lib/tasks.ts`＋測試、`src/lib/tasksData.ts`、`src/components/PlannerTasks.tsx`）：學習以外的 Area（🏠 Life、💰 Finance、💪🏻 Health、💼 Job Search、🛍 Proxy Shopping）放今日頁「待辦」卡（在學習任務和生活卡中間）。顯示沒完成且（Due ≤ 今天，或 Status＝Today／In progress）的，依 Area 分組、組內逾期和 High 在前；今天完成的留著可取消；之後 7 天的收在「之後 7 天還有 N 件」。打勾共用 `/api/tasks/done`。「＋ 新增」→ `POST /api/tasks`：內容、Area（預設生活）、到期日（預設今天，可清空）、重要（Priority＝High），寫入 Status＝Queued、Source＝Manual。學習類照舊在「有空再做」。
 - Goals、Tasks 兩個資料庫要加 integration 連線，沒連會顯示讀取失敗。
 - **記帳**（2026-11-29 起，`src/lib/finance.ts` 純邏輯＋測試、`src/lib/financeData.ts` 讀寫）：Life Planner Finance 的 🍩 Transactions（`DS.transactions`）、💵 Categories（`DS.categories`，10 分鐘快取）、Card statements（`DS.statements`）。integration 要連線到 Notion 的「Finance databases」頁。
   - 輸入：今日頁「今天花了」卡的「＋ 記一筆」、右下角「＋」（只在 `/history`、`/ja`、`/en`、`/review`、`/mistakes`；今日頁不放，會蓋到日記的送出鈕；其他頁底部有按鈕會擋到），表單在 `src/components/finance/TxnSheet.tsx`（`openTxnSheet()` 事件打開）。支出／收入、¥／NT$、項目、類別（最近 4 個當按鈕＋下拉全部）、付款方式（預設上次的支出）、日期。同名項目自動帶上次的類別（`categoryMemory`，看最近 90 天）。寫入 Source＝App（2026-11-29 使用者同意在 Source 加 App 選項）。
@@ -66,7 +67,7 @@
 - **日記**（2026-11-29 起，`src/lib/journal.ts`、`src/lib/journalData.ts`、`src/components/JournalCard.tsx`）：今日頁同一張卡下半部。心情 5 選 1、睡眠（半小時一格）、6 個習慣一點就存；日記文字只有一格（寫進 Highlight，Lesson 不用；2026-11-29 使用者要一格就好），按「送出」才存（使用者要明確的按鈕），有寫就自動勾「✍🏻 Journal」。不放 Tomorrow's one thing（使用者不要）。🇯🇵 Class Review（複習結束）、🎧 TED（TED 標完成，`setTedDone` → `tickJournal`）App 自動勾，卡片上不顯示（使用者不要）。心情只顯示表情；「已存到 Notion」只在標題旁顯示一次。一天一筆，沒有就建（標題 2026/11/29、Source＝Manual）；請求排隊送，避免同時建兩筆。
   - **健康 App**（2026-11-29）：iPhone 捷徑每晚 POST `/api/health`（`Authorization: Bearer HEALTH_TOKEN`，Vercel 環境變數，使用者自己產生；這支不走登入 middleware），`{ date?, sleep?, steps? }` 寫進那天日記的 Sleep hours 和 **Steps**（2026-11-29 使用者要求新增的數字欄位）。sleep 送小時／分鐘／秒都會換成小時（`parseHealth`）。網頁 App 讀不到 HealthKit，捷徑檔要簽章也沒辦法從雲端產生，所以給使用者逐步設定說明。日記卡顯示步數，睡眠仍可手動調。
   - 紀錄頁「日記」分頁（`/history?tab=journal`）：月曆格子＝心情顏色＋勾了幾個習慣、各習慣這個月天數和連續天數（今天還沒勾不算斷）、選的那天內容；「修改這天的日記」連到 `/?d=那天`。
-- **整合規劃**（2026-11-29）：輸入放今日頁、回顧放紀錄頁的分頁，底部導覽不加格子。之後：Tasks 擴大到全部 Area＋可新增、Goals 全部 Area、月底整理 Monthly review 數字；Reading／Weekly schedule 唯讀；Meals、Travel 等低頻的連到 Notion 就好。
+- **整合規劃**（2026-11-29）：輸入放今日頁、回顧放紀錄頁的分頁，底部導覽不加格子。之後：Goals 全部 Area（Tasks 擴大已做）、月底整理 Monthly review 數字；Reading／Weekly schedule 唯讀；Meals、Travel 等低頻的連到 Notion 就好。
 - **紀錄頁**：過去日子的每日統計（題數、答對、各類型）用 unstable_cache 快取，只有今天和選的那一天即時讀；「這週回顧」＝這週讀了幾天、各類型正確率、最弱的類型。
 - **離線**（`public/sw.js`）：看過的頁面連不上時用上次的內容（唯讀）；API、音檔、PDF 不快取。改了快取規則要把 `VERSION` 加一。連不上時只用同一個網址的快取；換頁的 RSC 資料不能用別的參數頂替（v2，2026-11-29），只有整頁打開才退而求其次。
 - **同一頁只換參數的切換**（例：動詞變化表的形／組）：Next 換參數時不顯示 loading，資料回來前畫面不動，網路慢就像沒反應。資料量不大的就整包給 client 元件、在手機上切（`src/app/ja/verbs/VerbTable.tsx`，`history.replaceState` 同步網址）；"use client" 檔案匯出的常數伺服器端拿不到值，共用常數放普通模組（`groups.ts`）。

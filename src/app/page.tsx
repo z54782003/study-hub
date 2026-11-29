@@ -15,6 +15,9 @@ import { AddTxnButton } from "@/components/finance/TxnSheet";
 import { daySpent, dueStatements, money, yen } from "@/lib/finance";
 import { dayTxns, getStatements } from "@/lib/financeData";
 import { getJournal } from "@/lib/journalData";
+import { PlannerTasks } from "@/components/PlannerTasks";
+import { todayGroups, upcoming } from "@/lib/tasks";
+import { getPlannerTasks } from "@/lib/tasksData";
 
 export const dynamic = "force-dynamic";
 
@@ -62,10 +65,16 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const t = await getToday(d0 && /^\d{4}-\d{2}-\d{2}$/.test(d0) && d0 < today() ? d0 : undefined);
   const dayWord = t.past ? "這天" : "今天";
   // 生活：記帳、日記、信用卡帳單（Life Planner；讀不到就在卡片裡說）
-  const [txnsR, journalR, statementsR] = await Promise.allSettled([dayTxns(t.date), getJournal(t.date), t.past ? Promise.resolve([]) : getStatements()]);
+  const [txnsR, journalR, statementsR, plannerR] = await Promise.allSettled([
+    dayTxns(t.date),
+    getJournal(t.date),
+    t.past ? Promise.resolve([]) : getStatements(),
+    t.past ? Promise.resolve(null) : getPlannerTasks(t.date),
+  ]);
+  const planner = plannerR.status === "fulfilled" && plannerR.value ? plannerR.value : null;
   const spent = txnsR.status === "fulfilled" ? daySpent(txnsR.value, t.date) : null;
   const bills = statementsR.status === "fulfilled" ? dueStatements(statementsR.value, t.date) : [];
-  const lifeErrors = [txnsR, journalR, statementsR].flatMap((r) => (r.status === "rejected" ? [r.reason instanceof Error ? r.reason.message : String(r.reason)] : []));
+  const lifeErrors = [txnsR, journalR, statementsR, plannerR].flatMap((r) => (r.status === "rejected" ? [r.reason instanceof Error ? r.reason.message : String(r.reason)] : []));
   const reviewTotal = t.review.quiz + t.review.n3 + t.review.grammar;
   const [, m, d] = t.date.split("-").map(Number);
   // 倒數：左＝最近一場學校考試，右＝目前學習階段的結束日（期末衝刺＝期末 12/18）
@@ -296,6 +305,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           ]}
         />
       </div>
+
+      {planner && (
+        <section aria-label="待辦" className="card p-4 md:col-start-1">
+          <PlannerTasks day={t.date} groups={todayGroups(planner.open, t.date, planner.doneToday)} later={upcoming(planner.open, t.date)} />
+        </section>
+      )}
 
       <section aria-label={`${dayWord}的生活`} className="card space-y-3.5 p-4 md:col-start-1">
         <div className="flex items-center gap-2.5">

@@ -27,6 +27,7 @@ import { grammarOn, n3WordsOn, needsDebtCheck, reviewParts, stageFor } from "./s
 import { pickPreviewPage, summarizePreview, type ChildPage, type SimpleBlock } from "./preview";
 import { blankExample } from "./listen";
 import { tickJournal } from "./journalData";
+import { mockSetDone } from "./tasksData";
 import { date, files, getPage, hasNotion, multiSelect, notion, num, numOrNull, queryAll, relationIds, select, text, updatePage, w, type Page } from "./notion";
 import {
   firstUnlearnedGrammar,
@@ -1188,7 +1189,7 @@ export async function logJournal(minutes: number): Promise<void> {
 
 /** Life Planner Tasks 打勾：Status 改成 Done、填 Completed at；取消改回原本的 Status（不知道就 Queued）、清掉 Completed at */
 export async function setPlannerTaskDone(id: string, done: boolean, prev: string | null): Promise<void> {
-  if (useMock()) return;
+  if (useMock()) return mockSetDone(id, done, today());
   const page = await getPage(id);
   const source = page.parent.type === "data_source_id" ? page.parent.data_source_id.replace(/-/g, "") : "";
   if (source !== DS.tasks.replace(/-/g, "")) throw new Error("不是 Tasks 的頁面");
