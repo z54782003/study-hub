@@ -38,25 +38,18 @@ const PRIO_RANK: Record<string, number> = { High: 0, Medium: 1, Low: 2 };
 
 /**
  * 今天要看的：沒完成、而且（到期日 ≤ 今天，或 Status 是 Today／In progress）；
- * 今天完成的也留著（可以取消）。依 Area 分組，組內逾期最久、優先順序高的在前。
+ * 今天完成的也留著（可以取消）。不分 Area，一個清單：沒完成的在前，逾期最久、優先順序高的在前。
  */
-export function todayGroups(tasks: PlannerTask[], day: string, doneToday: PlannerTask[] = []) {
+export function todayList(tasks: PlannerTask[], day: string, doneToday: PlannerTask[] = []): PlannerTask[] {
   const open = tasks.filter(
     (t) => t.status !== "Done" && t.status !== "Cancelled" && ((t.due && t.due <= day) || t.status === "Today" || t.status === "In progress"),
   );
   const all = [...open, ...doneToday.filter((d) => !open.some((o) => o.id === d.id))];
   const order = (t: PlannerTask) => [t.status === "Done" ? 1 : 0, t.due ?? "9999", PRIO_RANK[t.priority ?? ""] ?? 3] as const;
-  all.sort((a, b) => {
+  return all.sort((a, b) => {
     const [x, y] = [order(a), order(b)];
     return x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0) || x[2] - y[2];
   });
-  const groups = new Map<string, PlannerTask[]>();
-  for (const t of all) groups.set(t.area ?? "（沒有 Area）", [...(groups.get(t.area ?? "（沒有 Area）") ?? []), t]);
-  const areaRank = (a: string) => {
-    const i = (AREAS as readonly string[]).indexOf(a);
-    return i < 0 ? 99 : i;
-  };
-  return [...groups].sort((a, b) => areaRank(a[0]) - areaRank(b[0])).map(([area, items]) => ({ area, items }));
 }
 
 /** 之後 7 天到期的（今天的卡片只顯示數量＋清單收合） */

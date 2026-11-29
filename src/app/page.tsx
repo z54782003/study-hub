@@ -16,7 +16,7 @@ import { daySpent, dueStatements, money, yen } from "@/lib/finance";
 import { dayTxns, getStatements } from "@/lib/financeData";
 import { getJournal } from "@/lib/journalData";
 import { PlannerTasks } from "@/components/PlannerTasks";
-import { todayGroups, upcoming } from "@/lib/tasks";
+import { todayList, upcoming } from "@/lib/tasks";
 import { getPlannerTasks } from "@/lib/tasksData";
 
 export const dynamic = "force-dynamic";
@@ -308,7 +308,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {planner && (
         <section aria-label="待辦" className="card p-4 md:col-start-1">
-          <PlannerTasks day={t.date} groups={todayGroups(planner.open, t.date, planner.doneToday)} later={upcoming(planner.open, t.date)} />
+          <PlannerTasks day={t.date} items={todayList(planner.open, t.date, planner.doneToday)} later={upcoming(planner.open, t.date)} />
         </section>
       )}
 

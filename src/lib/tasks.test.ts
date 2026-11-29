@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseNewTask, todayGroups, upcoming, type PlannerTask } from "./tasks";
+import { parseNewTask, todayList, upcoming, type PlannerTask } from "./tasks";
 
 const t = (p: Partial<PlannerTask>): PlannerTask => ({ id: "x", title: "", area: "🏠 Life", due: null, status: "Queued", priority: null, url: "", ...p });
 
@@ -25,10 +25,9 @@ describe("今天的待辦", () => {
     t({ id: "later", title: "下週", due: "2026-12-03" }),
     t({ id: "far", title: "很久以後", due: "2027-01-10" }),
   ];
-  it("到期、Today、In progress 才放進今天；依 Area 排、組內逾期和高優先在前", () => {
-    const g = todayGroups(list, day, [t({ id: "done", title: "做完了", status: "Done", area: "🏠 Life" })]);
-    expect(g.map((x) => x.area)).toEqual(["🏠 Life", "💰 Finance"]);
-    expect(g[0].items.map((x) => x.id)).toEqual(["high", "today", "prog", "done"]);
+  it("到期、Today、In progress 才放進今天；不分 Area，逾期和高優先在前、做完的最後", () => {
+    const l = todayList(list, day, [t({ id: "done", title: "做完了", status: "Done" })]);
+    expect(l.map((x) => x.id)).toEqual(["late", "high", "today", "prog", "done"]);
   });
   it("之後 7 天", () => {
     expect(upcoming(list, day).map((x) => x.id)).toEqual(["later"]);

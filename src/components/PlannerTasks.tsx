@@ -2,9 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "./Icon";
-import { AREAS, areaLabel, type PlannerTask } from "@/lib/tasks";
-
-type Group = { area: string; items: PlannerTask[] };
+import type { PlannerTask } from "@/lib/tasks";
 
 const dueText = (due: string | null, day: string) => {
   if (!due) return null;
@@ -13,8 +11,8 @@ const dueText = (due: string | null, day: string) => {
   return diff < 0 ? `逾期 ${-diff} 天` : diff === 1 ? "明天" : `${due.slice(5).replace("-", "/")}`;
 };
 
-/** 今日頁的 Life Planner 待辦（學習以外的 Area）：打勾寫回 Notion、可以直接新增 */
-export function PlannerTasks({ day, groups, later }: { day: string; groups: Group[]; later: PlannerTask[] }) {
+/** 今日頁的 Life Planner 待辦（學習以外的 Area，不分類）：打勾寫回 Notion、可以直接新增（Area 一律寫生活） */
+export function PlannerTasks({ day, items, later }: { day: string; items: PlannerTask[]; later: PlannerTask[] }) {
   const router = useRouter();
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -62,7 +60,7 @@ export function PlannerTasks({ day, groups, later }: { day: string; groups: Grou
     }
   };
 
-  const total = groups.reduce((n, g) => n + g.items.filter((t) => !isDone(t)).length, 0);
+  const total = items.filter((t) => !isDone(t)).length;
 
   return (
     <div className="space-y-2.5">
@@ -87,14 +85,7 @@ export function PlannerTasks({ day, groups, later }: { day: string; groups: Grou
             autoFocus
             className="h-11 w-full rounded-lg border border-line bg-bg px-3 text-base outline-none focus:border-accent"
           />
-          <div className="grid grid-cols-[1fr_1fr_auto] gap-1.5">
-            <select aria-label="Area" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} className="h-10 min-w-0 rounded-lg border border-line bg-bg px-2 text-sm">
-              {AREAS.map((a) => (
-                <option key={a} value={a}>
-                  {areaLabel(a)}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-[1fr_auto] gap-1.5">
             <input type="date" aria-label="到期日" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} className="h-10 min-w-0 rounded-lg border border-line bg-bg px-2 text-sm" />
             <button type="button" onClick={add} disabled={!form.title.trim() || saving} className="h-10 rounded-lg bg-accent px-4 text-sm font-bold text-on-accent disabled:opacity-40">
               {saving ? "…" : "加入"}
@@ -120,38 +111,33 @@ export function PlannerTasks({ day, groups, later }: { day: string; groups: Grou
         </div>
       )}
 
-      {groups.map((g) => (
-        <div key={g.area}>
-          <div className="mb-0.5 text-xs font-bold text-muted">{areaLabel(g.area)}</div>
-          <ul>
-            {g.items.map((t) => {
-              const on = isDone(t);
-              const due = dueText(t.due, day);
-              return (
-                <li key={t.id} className="flex min-h-11 items-center gap-2">
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    aria-label={t.title}
-                    disabled={busy[t.id]}
-                    onClick={() => toggle(t)}
-                    className={`grid size-6 shrink-0 place-items-center rounded-full border-2 ${on ? "border-ok bg-ok text-card" : "border-line"}`}
-                  >
-                    {on && <Icon name="check" size={14} stroke={3} />}
-                  </button>
-                  <a href={t.url} target="_blank" rel="noreferrer" className={`min-w-0 flex-1 truncate text-sm ${on ? "text-muted line-through" : "font-semibold"}`}>
-                    {t.priority === "High" && !on && <span className="mr-1 text-bad">!</span>}
-                    {t.title}
-                  </a>
-                  {due && !on && <span className={`shrink-0 text-xs tabular-nums ${due.startsWith("逾期") ? "font-semibold text-bad" : "text-muted"}`}>{due}</span>}
-                  {!due && t.status === "In progress" && !on && <span className="shrink-0 text-xs text-accent">進行中</span>}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+      <ul>
+        {items.map((t) => {
+          const on = isDone(t);
+          const due = dueText(t.due, day);
+          return (
+            <li key={t.id} className="flex min-h-11 items-center gap-2">
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                aria-label={t.title}
+                disabled={busy[t.id]}
+                onClick={() => toggle(t)}
+                className={`grid size-6 shrink-0 place-items-center rounded-full border-2 ${on ? "border-ok bg-ok text-card" : "border-line"}`}
+              >
+                {on && <Icon name="check" size={14} stroke={3} />}
+              </button>
+              <a href={t.url} target="_blank" rel="noreferrer" className={`min-w-0 flex-1 truncate text-sm ${on ? "text-muted line-through" : "font-semibold"}`}>
+                {t.priority === "High" && !on && <span className="mr-1 text-bad">!</span>}
+                {t.title}
+              </a>
+              {due && !on && <span className={`shrink-0 text-xs tabular-nums ${due.startsWith("逾期") ? "font-semibold text-bad" : "text-muted"}`}>{due}</span>}
+              {!due && t.status === "In progress" && !on && <span className="shrink-0 text-xs text-accent">進行中</span>}
+            </li>
+          );
+        })}
+      </ul>
 
       {later.length > 0 && (
         <details className="text-sm">
@@ -163,7 +149,6 @@ export function PlannerTasks({ day, groups, later }: { day: string; groups: Grou
                 <a href={t.url} target="_blank" rel="noreferrer" className="min-w-0 truncate">
                   {t.title}
                 </a>
-                {t.area && <span className="ml-auto shrink-0 text-xs text-muted">{areaLabel(t.area)}</span>}
               </li>
             ))}
           </ul>
