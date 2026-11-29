@@ -115,6 +115,7 @@ export async function JournalTab({ month, thisMonth, selected, now }: { month: s
             <p>
               {mood ? `${mood.emoji} ${mood.label}` : "沒填心情"}
               {sel.sleep != null && <span className="ml-3 text-ink-2">睡 {sel.sleep} 小時</span>}
+              {sel.steps != null && <span className="ml-3 text-ink-2">{sel.steps.toLocaleString("en-US")} 步</span>}
               {sel.studyHours ? <span className="ml-3 text-ink-2">讀書 {sel.studyHours} 小時</span> : null}
             </p>
             <p className="flex flex-wrap gap-1.5">

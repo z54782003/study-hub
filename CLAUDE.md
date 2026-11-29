@@ -64,6 +64,7 @@
   - 紀錄頁「記帳」分頁（`/history?tab=money&m=`）：支出／日常預算剩（只算 Kind＝Variable）／收入、信用卡帳單（Paid 可切換）、待分類（直接選類別）、各類別預算條、交易依日期分組（點一下修改）。金額換算用 Notion 的 Amount (JPY) 公式，沒有才用 1 TWD＝¥4.9。不在 App 刪交易（要刪去 Notion）。
   - 今日頁：7 天內到期、還沒繳的帳單會提醒。信用卡對帳不在 App 做，交給 Notion AI：提示詞放在 Finance 頁「信用卡帳單對帳｜Notion AI 提示詞」toggle。
 - **日記**（2026-11-29 起，`src/lib/journal.ts`、`src/lib/journalData.ts`、`src/components/JournalCard.tsx`）：今日頁同一張卡下半部。心情 5 選 1、睡眠（半小時一格）、6 個習慣一點就存；日記文字只有一格（寫進 Highlight，Lesson 不用；2026-11-29 使用者要一格就好），按「送出」才存（使用者要明確的按鈕），有寫就自動勾「✍🏻 Journal」。不放 Tomorrow's one thing（使用者不要）。🇯🇵 Class Review（複習結束）、🎧 TED（TED 標完成，`setTedDone` → `tickJournal`）App 自動勾，卡片上不顯示（使用者不要）。心情只顯示表情；「已存到 Notion」只在標題旁顯示一次。一天一筆，沒有就建（標題 2026/11/29、Source＝Manual）；請求排隊送，避免同時建兩筆。
+  - **健康 App**（2026-11-29）：iPhone 捷徑每晚 POST `/api/health`（`Authorization: Bearer HEALTH_TOKEN`，Vercel 環境變數，使用者自己產生；這支不走登入 middleware），`{ date?, sleep?, steps? }` 寫進那天日記的 Sleep hours 和 **Steps**（2026-11-29 使用者要求新增的數字欄位）。sleep 送小時／分鐘／秒都會換成小時（`parseHealth`）。網頁 App 讀不到 HealthKit，捷徑檔要簽章也沒辦法從雲端產生，所以給使用者逐步設定說明。日記卡顯示步數，睡眠仍可手動調。
   - 紀錄頁「日記」分頁（`/history?tab=journal`）：月曆格子＝心情顏色＋勾了幾個習慣、各習慣這個月天數和連續天數（今天還沒勾不算斷）、選的那天內容；「修改這天的日記」連到 `/?d=那天`。
 - **整合規劃**（2026-11-29）：輸入放今日頁、回顧放紀錄頁的分頁，底部導覽不加格子。之後：Tasks 擴大到全部 Area＋可新增、Goals 全部 Area、月底整理 Monthly review 數字；Reading／Weekly schedule 唯讀；Meals、Travel 等低頻的連到 Notion 就好。
 - **紀錄頁**：過去日子的每日統計（題數、答對、各類型）用 unstable_cache 快取，只有今天和選的那一天即時讀；「這週回顧」＝這週讀了幾天、各類型正確率、最弱的類型。

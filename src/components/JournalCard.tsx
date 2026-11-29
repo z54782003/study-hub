@@ -92,6 +92,11 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
 
       <div className="flex items-center gap-2">
         <span className="text-sm font-semibold">睡眠</span>
+        {entry.steps != null && (
+          <span className="text-sm text-ink-2 tabular-nums">
+            ・步數 <span className="font-bold text-ink">{entry.steps.toLocaleString("en-US")}</span>
+          </span>
+        )}
         <div className="ml-auto flex items-center rounded-xl border border-line">
           <button type="button" aria-label="少半小時" onClick={() => setSleep((sleep ?? 7.5) - 0.5)} className="grid h-9 w-10 place-items-center text-lg text-ink-2">
             −

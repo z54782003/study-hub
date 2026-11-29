@@ -1,6 +1,6 @@
 import "server-only";
 import { DS } from "./config";
-import { ALL_HABITS, emptyEntry, withAutoJournal, type JournalEntry, type JournalPatch } from "./journal";
+import { ALL_HABITS, emptyEntry, withAutoJournal, type HealthPatch, type JournalEntry, type JournalPatch } from "./journal";
 import { checkbox, date, getPage, hasNotion, notion, numOrNull, queryAll, select, text, updatePage, w, type Page } from "./notion";
 
 const useMock = () => !hasNotion() && process.env.MOCK === "1";
@@ -14,6 +14,7 @@ function toEntry(p: Page): JournalEntry {
     highlight: text(p, "Highlight"),
     lesson: text(p, "Lesson"),
     studyHours: numOrNull(p, "Study hours"),
+    steps: numOrNull(p, "Steps"),
     habits: Object.fromEntries(ALL_HABITS.map((h) => [h.key, checkbox(p, h.key)])),
     url: p.url,
   };
@@ -118,4 +119,27 @@ export async function tickJournal(day: string, key: "🎧 TED" | "🇯🇵 Class
     parent: { type: "data_source_id", data_source_id: DS.journal },
     properties: { Title: w.title(day.replaceAll("-", "/")), Date: w.date(day), [key]: w.checkbox(true) } as never,
   });
+}
+
+/** 健康 App（iPhone 捷徑）：睡眠、步數寫進那天的日記，沒有就建一筆 */
+export async function saveHealth(h: HealthPatch): Promise<JournalEntry> {
+  const props: Record<string, unknown> = {};
+  if (h.sleep !== undefined) props["Sleep hours"] = { number: h.sleep };
+  if (h.steps !== undefined) props.Steps = { number: h.steps };
+  if (useMock()) {
+    const e = await getJournal(h.date);
+    const next = { ...e, id: e.id ?? crypto.randomUUID(), sleep: h.sleep ?? e.sleep, steps: h.steps ?? e.steps };
+    mockEntries.set(h.date, next);
+    return next;
+  }
+  const page = await findPage(h.date);
+  if (page) {
+    await updatePage(page.id, props);
+    return toEntry(await getPage(page.id));
+  }
+  const created = await notion().pages.create({
+    parent: { type: "data_source_id", data_source_id: DS.journal },
+    properties: { Title: w.title(h.date.replaceAll("-", "/")), Date: w.date(h.date), Source: w.select("Manual"), ...props } as never,
+  });
+  return toEntry(await getPage(created.id));
 }

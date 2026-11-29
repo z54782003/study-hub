@@ -33,6 +33,8 @@ export type JournalEntry = {
   highlight: string;
   lesson: string;
   studyHours: number | null;
+  /** 步數（健康 App，捷徑寫入） */
+  steps: number | null;
   habits: Record<string, boolean>;
   url: string | null;
 };
@@ -45,6 +47,7 @@ export const emptyEntry = (date: string): JournalEntry => ({
   highlight: "",
   lesson: "",
   studyHours: null,
+  steps: null,
   habits: Object.fromEntries(ALL_HABITS.map((h) => [h.key, false])),
   url: null,
 });
@@ -91,6 +94,35 @@ export function parseJournalPatch(body: unknown): { date: string; patch: Journal
   }
   if (!Object.keys(patch).length) return "沒有要改的";
   return { date: b.date, patch };
+}
+
+export type HealthPatch = { date: string; sleep?: number; steps?: number };
+
+/**
+ * iPhone 捷徑（健康 App）送來的資料：{ date?, sleep?, steps? }。
+ * sleep 是小時；送分鐘或秒也會自動換成小時。數字可以是字串（捷徑常送字串）。
+ */
+export function parseHealth(body: unknown, today: string): HealthPatch | string {
+  if (!body || typeof body !== "object") return "格式不對";
+  const b = body as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v.replace(/[,，\s]/g, "")) : undefined);
+  const date = b.date === undefined || b.date === "" ? today : b.date;
+  if (!isDay(date)) return "日期不對（要 YYYY-MM-DD）";
+  const out: HealthPatch = { date };
+  const sleep = num(b.sleep);
+  if (sleep !== undefined) {
+    if (!Number.isFinite(sleep) || sleep < 0 || sleep > 24 * 3600) return "睡眠不對";
+    // 捷徑的「持續時間」單位不一定：≤ 24 當小時、≤ 1440 當分鐘、再大當秒
+    const hours = sleep <= 24 ? sleep : sleep <= 24 * 60 ? sleep / 60 : sleep / 3600;
+    if (hours > 0) out.sleep = Math.round(hours * 10) / 10;
+  }
+  const steps = num(b.steps);
+  if (steps !== undefined) {
+    if (!Number.isFinite(steps) || steps < 0 || steps > 200000) return "步數不對";
+    out.steps = Math.round(steps);
+  }
+  if (out.sleep === undefined && out.steps === undefined) return "沒有睡眠或步數";
+  return out;
 }
 
 /** 寫了 Highlight 或 Lesson 就自動勾「寫日記」 */
