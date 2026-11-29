@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { HABITS, MOODS, type JournalEntry, type JournalPatch } from "@/lib/journal";
+import { Emo } from "./Emo";
 
 /** 今日頁的日記：心情、睡眠、習慣一點就存；日記只有一格（Notion 的 Highlight），寫完按「送出」才存 */
 export function JournalCard({ initial, past }: { initial: JournalEntry; past: boolean }) {
@@ -90,12 +91,11 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
               onClick={() => change({ mood: on ? null : m.value })}
               className="flex size-12 flex-col items-center justify-center"
             >
-              <span
-                aria-hidden
-                className={`text-[30px] leading-none transition ${on ? "scale-115" : entry.mood ? "opacity-30 grayscale" : "opacity-80"}`}
-              >
-                {m.emoji}
-              </span>
+              <Emo
+                name={m.emo}
+                size={34}
+                className={`transition ${on ? "scale-110 text-ink" : entry.mood ? "text-muted/40" : "text-muted"}`}
+              />
               <span className={`mt-1 h-[3px] w-5 rounded-full ${on ? "bg-accent" : "bg-transparent"}`} />
             </button>
           );
@@ -117,11 +117,9 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
             >
               <span
                 aria-hidden
-                className={`grid size-11 place-items-center rounded-full text-[20px] transition ${
-                  on ? "bg-ok-soft ring-2 ring-ok" : "bg-card-2 opacity-60 grayscale"
-                }`}
+                className={`grid size-11 place-items-center rounded-full transition ${on ? "bg-ok-soft text-ok ring-2 ring-ok" : "bg-card-2 text-muted"}`}
               >
-                {h.icon}
+                <Emo name={h.emo} size={26} />
               </span>
               <span className={`text-[11px] font-semibold ${on ? "text-ok" : "text-muted"}`}>{h.short}</span>
             </button>
@@ -131,7 +129,7 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
 
       {/* 睡眠（健康 App 自動帶入，也可以自己調）・步數 */}
       <div className="flex items-center gap-1 text-sm text-ink-2">
-        <span aria-hidden>😴</span>
+        <Emo name="sleep" size={20} className="text-muted" />
         <span className="ml-0.5 text-muted">睡眠</span>
         <button type="button" aria-label="少半小時" onClick={() => setSleep((sleep ?? 7.5) - 0.5)} className="grid size-8 place-items-center rounded-full text-muted">
           −
@@ -143,7 +141,7 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
         {entry.steps != null && (
           <>
             <span className="mx-2 text-line">|</span>
-            <span aria-hidden>👣</span>
+            <Emo name="steps" size={20} className="text-muted" />
             <span className="ml-1 font-semibold text-ink tabular-nums">{entry.steps.toLocaleString("en-US")}</span>
             <span className="ml-0.5 text-muted">步</span>
           </>

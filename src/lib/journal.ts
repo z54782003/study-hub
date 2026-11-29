@@ -1,27 +1,28 @@
 // 日記（Life Planner 的 📔 Journal）的純邏輯；讀寫 Notion 在 journalData.ts。
+import type { EmoName } from "@/components/Emo";
 
 /** 自己勾的習慣（Notion 欄位名稱 → 顯示名稱） */
 export const HABITS = [
-  { key: "☀️ Up by 8:00", label: "8 點前起床", icon: "☀️", short: "早起" },
-  { key: "🌙 Bed by 00:00", label: "12 點前睡", icon: "🌙", short: "早睡" },
-  { key: "💧 3L", label: "喝水 3L", icon: "💧", short: "喝水" },
-  { key: "🏃🏻 30m", label: "運動 30 分", icon: "🏃🏻", short: "運動" },
-  { key: "📖 30m", label: "閱讀 30 分", icon: "📖", short: "閱讀" },
-  { key: "✍🏻 Journal", label: "寫日記", icon: "✍🏻", short: "日記" },
+  { key: "☀️ Up by 8:00", label: "8 點前起床", icon: "☀️", short: "早起", emo: "sun" as EmoName },
+  { key: "🌙 Bed by 00:00", label: "12 點前睡", icon: "🌙", short: "早睡", emo: "moon" as EmoName },
+  { key: "💧 3L", label: "喝水 3L", icon: "💧", short: "喝水", emo: "drop" as EmoName },
+  { key: "🏃🏻 30m", label: "運動 30 分", icon: "🏃🏻", short: "運動", emo: "run" as EmoName },
+  { key: "📖 30m", label: "閱讀 30 分", icon: "📖", short: "閱讀", emo: "book" as EmoName },
+  { key: "✍🏻 Journal", label: "寫日記", icon: "✍🏻", short: "日記", emo: "write" as EmoName },
 ] as const;
 /** App 自動勾的（做完複習、TED 播完），日記卡只顯示 */
 export const AUTO_HABITS = [
-  { key: "🇯🇵 Class Review", label: "日文複習", icon: "🇯🇵" },
-  { key: "🎧 TED", label: "TED", icon: "🎧" },
+  { key: "🇯🇵 Class Review", label: "日文複習", icon: "🇯🇵", short: "日文", emo: "notebook" as EmoName },
+  { key: "🎧 TED", label: "TED", icon: "🎧", short: "TED", emo: "headphones" as EmoName },
 ] as const;
 export const ALL_HABITS = [...HABITS, ...AUTO_HABITS];
 
 export const MOODS = [
-  { value: "😄 Great", emoji: "😄", label: "很好" },
-  { value: "🙂 Good", emoji: "🙂", label: "不錯" },
-  { value: "😐 Okay", emoji: "😐", label: "普通" },
-  { value: "😕 Low", emoji: "😕", label: "低落" },
-  { value: "😣 Bad", emoji: "😣", label: "很糟" },
+  { value: "😄 Great", emoji: "😄", label: "很好", emo: "grin" as EmoName },
+  { value: "🙂 Good", emoji: "🙂", label: "不錯", emo: "smile" as EmoName },
+  { value: "😐 Okay", emoji: "😐", label: "普通", emo: "neutral" as EmoName },
+  { value: "😕 Low", emoji: "😕", label: "低落", emo: "confused" as EmoName },
+  { value: "😣 Bad", emoji: "😣", label: "很糟", emo: "persevere" as EmoName },
 ] as const;
 export const moodOf = (v: string | null) => MOODS.find((m) => m.value === v) ?? null;
 

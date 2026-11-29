@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
+import { Emo } from "@/components/Emo";
 import { addDays, formatJP } from "@/lib/dates";
 import { monthGrid, shiftMonth } from "@/lib/history";
 import { ALL_HABITS, MOOD_SHADE, habitCount, habitStreak, habitTotals, moodOf } from "@/lib/journal";
@@ -80,7 +81,7 @@ export async function JournalTab({ month, thisMonth, selected, now }: { month: s
                   c.day === selected ? "ring-2 ring-ink ring-offset-1 ring-offset-card" : ""
                 } ${c.day === now ? "underline underline-offset-2" : ""}`}
               >
-                {m ? <span aria-hidden className="text-[17px] leading-none">{m.emoji}</span> : Number(c.day.slice(8))}
+                {m ? <Emo name={m.emo} size={22} /> : Number(c.day.slice(8))}
                 {c.count > 0 && <span aria-hidden className="absolute right-1 bottom-0.5 text-[9px] font-bold opacity-70">{c.count}</span>}
               </Link>
             );
@@ -96,9 +97,7 @@ export async function JournalTab({ month, thisMonth, selected, now }: { month: s
             const s = habitStreak(entries, h.key, endDay);
             return (
               <li key={h.key} className="flex items-center gap-2 py-2">
-                <span aria-hidden className="w-6 text-center">
-                  {h.icon}
-                </span>
+                <Emo name={h.emo} size={22} className="text-muted" />
                 <span className="min-w-0 flex-1 font-semibold">{h.label}</span>
                 <span className="text-xs text-muted tabular-nums">這個月 {totals[h.key]} 天</span>
                 <span className={`w-16 text-right text-xs font-bold tabular-nums ${s >= 3 ? "text-ok" : "text-muted"}`}>{s ? `連續 ${s} 天` : "—"}</span>
@@ -113,15 +112,22 @@ export async function JournalTab({ month, thisMonth, selected, now }: { month: s
         {sel ? (
           <div className="card space-y-2 p-4 text-sm">
             <p>
-              {mood ? `${mood.emoji} ${mood.label}` : "沒填心情"}
+              {mood ? (
+                <>
+                  <Emo name={mood.emo} size={20} className="mr-1" />
+                  {mood.label}
+                </>
+              ) : (
+                "沒填心情"
+              )}
               {sel.sleep != null && <span className="ml-3 text-ink-2">睡 {sel.sleep} 小時</span>}
               {sel.steps != null && <span className="ml-3 text-ink-2">{sel.steps.toLocaleString("en-US")} 步</span>}
               {sel.studyHours ? <span className="ml-3 text-ink-2">讀書 {sel.studyHours} 小時</span> : null}
             </p>
             <p className="flex flex-wrap gap-1.5">
               {ALL_HABITS.filter((h) => sel.habits[h.key]).map((h) => (
-                <span key={h.key} className="tag bg-ok-soft text-ok">
-                  {h.icon} {h.label}
+                <span key={h.key} className="tag inline-flex items-center gap-1 bg-ok-soft text-ok">
+                  <Emo name={h.emo} size={16} /> {h.label}
                 </span>
               ))}
             </p>
@@ -147,6 +153,9 @@ export async function JournalTab({ month, thisMonth, selected, now }: { month: s
           <Icon name="chevron" size={16} stroke={2.2} className="ml-auto text-muted" />
         </Link>
       </section>
+      <p className="text-center text-[11px] text-muted">
+        心情、習慣圖示：<a href="https://openmoji.org" target="_blank" rel="noreferrer" className="underline">OpenMoji</a>（CC BY-SA 4.0）
+      </p>
     </div>
   );
 }

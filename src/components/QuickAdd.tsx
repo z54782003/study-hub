@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { openTxnSheet } from "./finance/TxnSheet";
 import { JournalCard } from "./JournalCard";
 import { TaskForm } from "./TaskForm";
+import { Emo, type EmoName } from "./Emo";
 import type { JournalEntry } from "@/lib/journal";
 
 /**
@@ -63,10 +64,10 @@ export function QuickAdd() {
   if (!FAB_PATHS.includes(path) && !sheet) return null;
   const today = entry?.date ?? new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
 
-  const items: [string, string, () => void][] = [
-    ["💴", "記一筆", () => (setMenu(false), openTxnSheet())],
-    ["📔", "寫日記", openJournal],
-    ["✅", "新增待辦", () => (setMenu(false), setSheet("task"))],
+  const items: [EmoName, string, () => void][] = [
+    ["yen", "記一筆", () => (setMenu(false), openTxnSheet())],
+    ["notebook", "寫日記", openJournal],
+    ["check", "新增待辦", () => (setMenu(false), setSheet("task"))],
   ];
 
   return (
@@ -79,7 +80,7 @@ export function QuickAdd() {
               {items.map(([icon, label, act]) => (
                 <li key={label}>
                   <button type="button" role="menuitem" onClick={act} className="flex h-11 items-center gap-2 rounded-full bg-card px-4 text-sm font-bold shadow-cta">
-                    <span aria-hidden>{icon}</span>
+                    <Emo name={icon} size={22} className="text-accent" />
                     {label}
                   </button>
                 </li>

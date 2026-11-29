@@ -41,7 +41,7 @@ function EventList({ events }: { events: CalendarEvent[] }) {
           <span className="w-24 shrink-0 text-sm tabular-nums text-muted">{e.allDay ? "全天" : `${e.start}–${e.end}`}</span>
           <span className="min-w-0">
             <span className="font-medium">{e.title}</span>
-            {e.location && <span className="block truncate text-xs text-muted">{e.location}</span>}
+            {e.location && <span className="block text-xs text-muted">{e.location}</span>}
           </span>
         </li>
       ))}
@@ -191,12 +191,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       </header>
 
       {/* 倒數：一行小標籤（考試、目前階段結束） */}
-      <nav aria-label="倒數" className="-mt-1.5 flex gap-1.5 md:col-span-2">
-        <a href="/review/exam" className="flex h-8 min-w-0 items-center gap-1.5 rounded-full bg-exam-soft px-3 text-[13px] font-semibold text-exam">
+      <nav aria-label="倒數" className="-mt-1.5 flex flex-wrap gap-1.5 md:col-span-2">
+        <a href="/review/exam" className="flex min-h-8 min-w-0 items-center gap-1.5 rounded-2xl bg-exam-soft px-3 py-1 text-[13px] leading-snug font-semibold text-exam">
           {exam ? (
             <>
               <span className="shrink-0 font-bold tabular-nums">{exam.daysLeft === 0 ? "今天考試" : `考試 ${exam.daysLeft} 天`}</span>
-              <span className="truncate text-ink" lang="ja">
+              <span className="text-ink" lang="ja">
                 {exam.name}
               </span>
             </>
@@ -225,7 +225,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <a key={e.date + e.name} href="/review/exam" className="flex min-h-10 items-center gap-2 rounded-xl bg-exam-soft px-3 py-1.5 text-[13px]">
             <Icon name="bell" size={16} className="shrink-0 text-exam" />
             <span className="font-bold whitespace-nowrap text-exam">考試・{daysText(e.daysLeft)}</span>
-            <span className="min-w-0 truncate font-semibold" lang="ja">
+            <span className="min-w-0 font-semibold" lang="ja">
               {e.name}（{e.scope}）
             </span>
           </a>
@@ -234,7 +234,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <a key={h.url + h.due} href={h.url} target="_blank" rel="noreferrer" className="flex min-h-10 items-center gap-2 rounded-xl bg-due-soft px-3 py-1.5 text-[13px]">
           <Icon name="pencil" size={16} className="shrink-0 text-due" />
           <span className="font-bold whitespace-nowrap text-due">作業・{h.daysLeft === 0 ? "今天截止" : `${daysText(h.daysLeft)}截止`}</span>
-          <span className="min-w-0 truncate font-semibold" lang="ja">
+          <span className="min-w-0 font-semibold" lang="ja">
             {h.text}
           </span>
         </a>
@@ -278,7 +278,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <Link key={b.id} href="/history?tab=money" className="flex min-h-11 items-center gap-2 rounded-xl bg-due-soft px-3 py-2 text-sm">
               <Icon name="bell" size={18} className="shrink-0 text-due" />
               <span className="font-bold whitespace-nowrap text-due">{b.due && b.due < t.date ? "帳單逾期" : `${daysText(diffDays(t.date, b.due!))}繳款`}</span>
-              <span className="min-w-0 truncate font-semibold">
+              <span className="min-w-0 font-semibold">
                 {b.name}
                 {b.amount != null && `・${money(b.amount, "TWD")}`}
               </span>
@@ -307,7 +307,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     {later.map((p) => (
                       <li key={p.id} className="flex gap-2 text-ink-2">
                         <span className="w-11 shrink-0 text-xs text-muted tabular-nums">{p.due!.slice(5).replace("-", "/")}</span>
-                        <a href={p.url} target="_blank" rel="noreferrer" className="min-w-0 truncate">
+                        <a href={p.url} target="_blank" rel="noreferrer" className="min-w-0">
                           {p.title}
                         </a>
                       </li>

@@ -155,9 +155,9 @@ export function TaskList({ date, rows, addDay, footer }: { date: string; rows: T
                     {r.title}
                   </span>
                   {failed[r.id] ? (
-                    <span role="alert" className="block truncate text-xs text-bad">寫回 Notion 失敗：{failed[r.id]}</span>
+                    <span role="alert" className="block text-xs text-bad">寫回 Notion 失敗：{failed[r.id]}</span>
                   ) : (
-                    r.sub && <span className={`block truncate text-xs ${r.sub.startsWith("逾期") && !done ? "font-semibold text-bad" : "text-muted"}`}>{r.sub}</span>
+                    r.sub && <span className={`block text-xs leading-snug ${r.sub.startsWith("逾期") && !done ? "font-semibold text-bad" : "text-muted"}`}>{r.sub}</span>
                   )}
                 </span>
                 {r.tag && !done && <span className="tag bg-due-soft text-due">{r.tag}</span>}

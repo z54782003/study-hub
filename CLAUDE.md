@@ -65,7 +65,7 @@
   - 紀錄頁「記帳」分頁（`/history?tab=money&m=`）：支出／日常預算剩（只算 Kind＝Variable）／收入、信用卡帳單（Paid 可切換）、待分類（直接選類別）、各類別預算條、交易依日期分組（點一下修改）。金額換算用 Notion 的 Amount (JPY) 公式，沒有才用 1 TWD＝¥4.9。不在 App 刪交易（要刪去 Notion）。
   - 今日頁：7 天內到期、還沒繳的帳單會提醒。信用卡對帳不在 App 做，交給 Notion AI：提示詞放在 Finance 頁「信用卡帳單對帳｜Notion AI 提示詞」toggle。
 - **今日頁版面**（2026-11-29 改版，使用者選的）：日期＋倒數一行小標籤（考試 N 天・階段結束 N 天）→ 提醒條 → 日記「今天過得如何」→ 待辦 → 今天的課 → 行程 → 記帳一行。手機一欄（用 `order-*` 排）；iPad 兩欄：左 待辦／行程，右 日記／課／記帳（兩個 `contents md:block` 包裝）。
-- **日記**（2026-11-29 起，`src/lib/journal.ts`、`src/lib/journalData.ts`、`src/components/JournalCard.tsx`）：今日頁獨立一張「今天過得如何」卡。大表情一排（選中的放大加底線、其他變淡）；6 個習慣是圓形圖示一排（做到了綠圈亮起，`HABITS[].short` 兩字標籤）；😴 睡眠（−／＋ 半小時）・👣 步數一行；一行式日記輸入框（自動長高）右邊「送出」。心情、睡眠、習慣一點就存；日記文字只有一格（寫進 Highlight，Lesson 不用；2026-11-29 使用者要一格就好），按「送出」才存（使用者要明確的按鈕），有寫就自動勾「✍🏻 Journal」。不放 Tomorrow's one thing（使用者不要）。🇯🇵 Class Review（複習結束）、🎧 TED（TED 標完成，`setTedDone` → `tickJournal`）App 自動勾，卡片上不顯示（使用者不要）。心情只顯示表情；「已存到 Notion」只在標題旁顯示一次。一天一筆，沒有就建（標題 2026/11/29、Source＝Manual）；請求排隊送，避免同時建兩筆。
+- **日記**（2026-11-29 起，`src/lib/journal.ts`、`src/lib/journalData.ts`、`src/components/JournalCard.tsx`）：今日頁獨立一張「今天過得如何」卡。線條表情一排（選中的變深色、放大加底線，其他變淡）；6 個習慣是圓形線條圖示一排（做到了綠圈亮起，`HABITS[].short` 兩字標籤、`.emo` 圖名）；睡眠（−／＋ 半小時）・👣 步數一行；一行式日記輸入框（自動長高）右邊「送出」。心情、睡眠、習慣一點就存；日記文字只有一格（寫進 Highlight，Lesson 不用；2026-11-29 使用者要一格就好），按「送出」才存（使用者要明確的按鈕），有寫就自動勾「✍🏻 Journal」。不放 Tomorrow's one thing（使用者不要）。🇯🇵 Class Review（複習結束）、🎧 TED（TED 標完成，`setTedDone` → `tickJournal`）App 自動勾，卡片上不顯示（使用者不要）。心情只顯示表情；「已存到 Notion」只在標題旁顯示一次。一天一筆，沒有就建（標題 2026/11/29、Source＝Manual）；請求排隊送，避免同時建兩筆。
   - **健康 App**（2026-11-29）：iPhone 捷徑每晚 POST `/api/health`（`Authorization: Bearer HEALTH_TOKEN`，Vercel 環境變數，使用者自己產生；這支不走登入 middleware），`{ date?, sleep?, steps? }` 寫進那天日記的 Sleep hours 和 **Steps**（2026-11-29 使用者要求新增的數字欄位）。sleep 送小時／分鐘／秒都會換成小時（`parseHealth`）。網頁 App 讀不到 HealthKit，捷徑檔要簽章也沒辦法從雲端產生，所以給使用者逐步設定說明。日記卡顯示步數，睡眠仍可手動調。2026-11-29 使用者的捷徑「Study hub health」已設好並測通（步數只算一個來源，避免 iPhone＋Watch 重複加總；每晚 23:30 自動化）。鑰匙要 ≥16 字元，`Bearer ` 開頭。
   - 紀錄頁「日記」分頁（`/history?tab=journal`）：月曆格子＝心情顏色＋勾了幾個習慣、各習慣這個月天數和連續天數（今天還沒勾不算斷）、選的那天內容；「修改這天的日記」連到 `/?d=那天`。
 - **整合規劃**（2026-11-29）：輸入放今日頁、回顧放紀錄頁的分頁，底部導覽不加格子。之後：Goals 全部 Area（Tasks 擴大已做）、月底整理 Monthly review 數字；Reading／Weekly schedule 唯讀；Meals、Travel 等低頻的連到 Notion 就好。
@@ -74,6 +74,7 @@
 - **同一頁只換參數的切換**（例：動詞變化表的形／組）：Next 換參數時不顯示 loading，資料回來前畫面不動，網路慢就像沒反應。資料量不大的就整包給 client 元件、在手機上切（`src/app/ja/verbs/VerbTable.tsx`，`history.replaceState` 同步網址）；"use client" 檔案匯出的常數伺服器端拿不到值，共用常數放普通模組（`groups.ts`）。
 - **登入**：同一來源連錯 5 次鎖 10 分鐘（記在記憶體，`src/lib/loginLimit.ts`）。
 - 配色：中性色調暖（配合 Life Planner），主色藍和狀態色不變；圖示改藍色。
+- **字型與圖示**（2026-11-29 使用者從對照圖選的）：字型＝思源黑體 Noto Sans TC（`next/font/google`，build 時下載打包，`--font-noto-tc` → `--font-zh`）。心情、習慣、睡眠、步數、＋選單用 OpenMoji 黑色線條圖（`public/emoji/*.svg`，`<Emo name>` 用 CSS mask 上色、跟 currentColor，深色模式也可以），授權 CC BY-SA 4.0，紀錄頁日記分頁底部有標示。今日頁不要用 `truncate` 把字切成「…」（使用者不喜歡），長字換行。
 
 ## 日文發音規則（`src/lib/speech.ts`，改之前先看測試）
 - 單字按鈕：≥2 個漢字、或假名開頭帶漢字（たこ焼き、お茶）照原字唸，否則唸假名；SPECIAL 例外清單（今日、二十歳、見学会、丈夫、飲み放題、時速、〜円札…）一律唸假名（丈夫照字送會唸成おっと）；漢字夾假名的（飲み放題）例句裡寫成「飲（の）み放題（ほうだい）」也整個換讀音（SPECIAL_MIXED）。
