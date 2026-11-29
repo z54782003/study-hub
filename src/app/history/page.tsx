@@ -2,6 +2,8 @@ import Link from "next/link";
 import { getGoals, getHistoryView, today } from "@/lib/data";
 import { Icon } from "@/components/Icon";
 import { MonthSwipe } from "./MonthSwipe";
+import { JournalTab } from "./JournalTab";
+import { MoneyTab } from "./MoneyTab";
 import { formatJP } from "@/lib/dates";
 import { paceText } from "@/lib/goals";
 import { level, monthGrid, shiftMonth, streak, weekSummary } from "@/lib/history";
@@ -13,12 +15,51 @@ const SHADES = ["bg-card-2", "bg-h1", "bg-h2", "bg-h3", "bg-h4"];
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
 const pctOf = (ok: number, n: number) => (n ? Math.round((ok / n) * 100) : 0);
 
-export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ d?: string; m?: string; k?: string }> }) {
+export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ d?: string; m?: string; k?: string; tab?: string }> }) {
   const q = await searchParams;
   const now = today();
   const thisMonth = now.slice(0, 7);
   const month = q.m && /^\d{4}-\d{2}$/.test(q.m) && q.m <= thisMonth ? q.m : thisMonth;
   const selected = q.d && /^\d{4}-\d{2}-\d{2}$/.test(q.d) && q.d <= now ? q.d : month === thisMonth ? now : `${month}-01`;
+  const tab = q.tab === "journal" || q.tab === "money" ? q.tab : "study";
+  const tabs = (
+    <>
+      <h1 className="mb-3 text-[28px] leading-[34px] font-bold">紀錄</h1>
+      <nav aria-label="紀錄分類" className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-card-2 p-1 text-sm font-semibold">
+        {(
+          [
+            ["study", "學習"],
+            ["journal", "日記"],
+            ["money", "記帳"],
+          ] as const
+        ).map(([k, label]) => (
+          <Link
+            key={k}
+            href={k === "study" ? "/history" : `/history?tab=${k}`}
+            aria-current={tab === k ? "page" : undefined}
+            className={`grid h-9 place-items-center rounded-lg ${tab === k ? "bg-card text-ink shadow-card" : "text-muted"}`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+  if (tab === "money")
+    return (
+      <>
+        {tabs}
+        <MoneyTab month={month} thisMonth={thisMonth} />
+      </>
+    );
+  if (tab === "journal")
+    return (
+      <>
+        {tabs}
+        <JournalTab month={month} thisMonth={thisMonth} selected={selected} now={now} />
+      </>
+    );
+
   // 月曆只要每天的統計（過去的有快取）；作答內容只讀選的那一天
   const [{ stats, dayItems }, goals] = await Promise.all([getHistoryView(month, selected), getGoals()]);
 
@@ -50,7 +91,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <h1 className="mb-4 text-[28px] leading-[34px] font-bold">紀錄</h1>
+      {tabs}
 
       <section className="mb-4 grid grid-cols-3 gap-2 text-center">
         {[

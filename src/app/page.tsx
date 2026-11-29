@@ -10,6 +10,11 @@ import Link from "next/link";
 import { getToday, today } from "@/lib/data";
 import { diffDays, formatJP } from "@/lib/dates";
 import { hasNotion } from "@/lib/notion";
+import { JournalCard } from "@/components/JournalCard";
+import { AddTxnButton } from "@/components/finance/TxnSheet";
+import { daySpent, dueStatements, money, yen } from "@/lib/finance";
+import { dayTxns, getStatements } from "@/lib/financeData";
+import { getJournal } from "@/lib/journalData";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +61,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const d0 = (await searchParams).d;
   const t = await getToday(d0 && /^\d{4}-\d{2}-\d{2}$/.test(d0) && d0 < today() ? d0 : undefined);
   const dayWord = t.past ? "這天" : "今天";
+  // 生活：記帳、日記、信用卡帳單（Life Planner；讀不到就在卡片裡說）
+  const [txnsR, journalR, statementsR] = await Promise.allSettled([dayTxns(t.date), getJournal(t.date), t.past ? Promise.resolve([]) : getStatements()]);
+  const spent = txnsR.status === "fulfilled" ? daySpent(txnsR.value, t.date) : null;
+  const bills = statementsR.status === "fulfilled" ? dueStatements(statementsR.value, t.date) : [];
+  const lifeErrors = [txnsR, journalR, statementsR].flatMap((r) => (r.status === "rejected" ? [r.reason instanceof Error ? r.reason.message : String(r.reason)] : []));
   const reviewTotal = t.review.quiz + t.review.n3 + t.review.grammar;
   const [, m, d] = t.date.split("-").map(Number);
   // 倒數：左＝最近一場學校考試，右＝目前學習階段的結束日（期末衝刺＝期末 12/18）
@@ -286,6 +296,36 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           ]}
         />
       </div>
+
+      <section aria-label={`${dayWord}的生活`} className="card space-y-3.5 p-4 md:col-start-1">
+        <div className="flex items-center gap-2.5">
+          <Heading icon="wallet" title={`${dayWord}花了`} />
+          <Link href="/history?tab=money" className="text-[15px] font-bold tabular-nums">
+            {spent ? yen(spent.total) : "—"}
+            {spent && spent.count > 0 && <span className="ml-1 text-xs font-medium text-muted">{spent.count} 筆</span>}
+          </Link>
+          <AddTxnButton className="ml-auto flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-sm font-bold text-accent">＋ 記一筆</AddTxnButton>
+        </div>
+        {bills.map((b) => (
+          <Link key={b.id} href="/history?tab=money" className="flex min-h-11 items-center gap-2 rounded-xl bg-due-soft px-3 py-2 text-sm">
+            <Icon name="bell" size={18} className="shrink-0 text-due" />
+            <span className="font-bold whitespace-nowrap text-due">{b.due && b.due < t.date ? "帳單逾期" : `${daysText(diffDays(t.date, b.due!))}繳款`}</span>
+            <span className="min-w-0 truncate font-semibold">
+              {b.name}
+              {b.amount != null && `・${money(b.amount, "TWD")}`}
+            </span>
+          </Link>
+        ))}
+        <div className="border-t border-line pt-3.5">
+          {journalR.status === "fulfilled" ? <JournalCard key={t.date} initial={journalR.value} past={t.past} /> : <p className="text-sm text-muted">讀不到日記。</p>}
+        </div>
+        {lifeErrors.length > 0 && (
+          <p className="text-xs text-muted">
+            有資料讀不到：{lifeErrors[0]}
+            {lifeErrors.some((e) => /Could not find|shared|unauthorized|restricted/i.test(e)) && "（請在 Notion 的 Finance databases 頁、Journal 加上這個 integration 的連線）"}
+          </p>
+        )}
+      </section>
 
       {t.errors.length > 0 && (
         <details className="card p-4 text-sm md:col-span-2">

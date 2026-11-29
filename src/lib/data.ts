@@ -26,6 +26,7 @@ import { EVIU_STATUSES, eviuProgress, type EviuUnit } from "./eviu";
 import { grammarOn, n3WordsOn, needsDebtCheck, reviewParts, stageFor } from "./stages";
 import { pickPreviewPage, summarizePreview, type ChildPage, type SimpleBlock } from "./preview";
 import { blankExample } from "./listen";
+import { tickJournal } from "./journalData";
 import { date, files, getPage, hasNotion, multiSelect, notion, num, numOrNull, queryAll, relationIds, select, text, updatePage, w, type Page } from "./notion";
 import {
   firstUnlearnedGrammar,
@@ -1217,6 +1218,8 @@ export async function setTedDone(id: string, done: boolean, prev?: string | null
   if (change.progress) props["進度"] = w.status(change.progress);
   if (change.doneDate !== undefined) props["完成日"] = change.doneDate ? w.date(change.doneDate) : { date: null };
   await updatePage(id, props);
+  // 日記的 🎧 TED 也一起勾（失敗不影響 TED Log）
+  if (done) await tickJournal(day, "🎧 TED").catch(() => {});
   return change.progress ?? current.progress;
 }
 
