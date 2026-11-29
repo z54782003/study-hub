@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { AUTO_HABITS, HABITS, MOODS, type JournalEntry, type JournalPatch } from "@/lib/journal";
+import { HABITS, MOODS, type JournalEntry, type JournalPatch } from "@/lib/journal";
 
 /** 今日頁的日記：心情、睡眠、習慣一點就存；日記只有一格（Notion 的 Highlight），寫完按「送出」才存 */
 export function JournalCard({ initial, past }: { initial: JournalEntry; past: boolean }) {
@@ -56,7 +56,7 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
   const setSleep = (v: number | null) => change({ sleep: v === null ? null : Math.min(Math.max(v, 0), 24) });
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <div className="flex items-center gap-2">
         <span className="text-[15px] font-bold">{past ? "這天的日記" : "今天的日記"}</span>
         <span className="text-xs text-muted" aria-live="polite">
@@ -79,12 +79,12 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
               role="radio"
               aria-checked={on}
               onClick={() => change({ mood: on ? null : m.value })}
-              className={`flex h-14 flex-col items-center justify-center rounded-xl border text-[11px] font-semibold ${on ? "border-accent bg-accent-soft text-accent" : "border-line text-muted"}`}
+              aria-label={m.label}
+              className={`grid h-10 place-items-center rounded-xl border ${on ? "border-accent bg-accent-soft" : "border-line"}`}
             >
-              <span className={`text-[22px] leading-none ${on ? "" : "opacity-70 grayscale-[40%]"}`} aria-hidden>
+              <span className={`text-[20px] leading-none ${on ? "" : "opacity-60 grayscale-[40%]"}`} aria-hidden>
                 {m.emoji}
               </span>
-              {m.label}
             </button>
           );
         })}
@@ -93,17 +93,17 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
       <div className="flex items-center gap-2">
         <span className="text-sm font-semibold">睡眠</span>
         <div className="ml-auto flex items-center rounded-xl border border-line">
-          <button type="button" aria-label="少半小時" onClick={() => setSleep((sleep ?? 7.5) - 0.5)} className="grid size-11 place-items-center text-lg text-ink-2">
+          <button type="button" aria-label="少半小時" onClick={() => setSleep((sleep ?? 7.5) - 0.5)} className="grid h-9 w-10 place-items-center text-lg text-ink-2">
             −
           </button>
           <span className="w-16 text-center text-[15px] font-bold tabular-nums">{sleep === null ? "—" : `${sleep} 小時`}</span>
-          <button type="button" aria-label="多半小時" onClick={() => setSleep(sleep === null ? 7 : sleep + 0.5)} className="grid size-11 place-items-center text-lg text-ink-2">
+          <button type="button" aria-label="多半小時" onClick={() => setSleep(sleep === null ? 7 : sleep + 0.5)} className="grid h-9 w-10 place-items-center text-lg text-ink-2">
             ＋
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-3 gap-1">
         {HABITS.map((h) => {
           const on = !!entry.habits[h.key];
           return (
@@ -112,7 +112,7 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
               type="button"
               aria-pressed={on}
               onClick={() => change({ habits: { [h.key]: !on } })}
-              className={`flex h-11 items-center justify-center gap-1 rounded-xl border px-1 text-[13px] font-semibold ${on ? "border-ok bg-ok-soft text-ok" : "border-line text-ink-2"}`}
+              className={`flex h-9 items-center justify-center gap-1 rounded-lg border px-1 text-xs font-semibold ${on ? "border-ok bg-ok-soft text-ok" : "border-line text-ink-2"}`}
             >
               <span aria-hidden>{h.icon}</span>
               {h.label}
@@ -120,11 +120,6 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
           );
         })}
       </div>
-      <p className="text-xs text-muted">
-        自動：
-        {AUTO_HABITS.map((h) => `${h.label} ${entry.habits[h.key] ? "✓" : "—"}`).join("・")}
-        {entry.studyHours ? `・讀書 ${entry.studyHours} 小時` : ""}
-      </p>
 
       <div>
         <textarea
@@ -136,7 +131,7 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
           className="w-full resize-none rounded-xl border border-line bg-bg px-3 py-2 text-base outline-none focus:border-accent"
         />
         <div className="mt-1.5 flex items-center gap-2">
-          <span className="text-xs text-muted">{dirty ? "還沒送出" : savedText ? "已存到 Notion ✓" : ""}</span>
+          <span className="text-xs text-muted">{dirty ? "還沒送出" : ""}</span>
           <button
             type="button"
             onClick={submit}
