@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkConjugation, conjugate, groupRule, formException, isIRowIchidan, looksLikeIchidan, parseVerb, specialNote, type VerbClass, type VerbForm } from "./conjugate";
+import { checkConjugation, conjugate, formsFor, groupRule, formException, isIRowIchidan, looksLikeIchidan, parseVerb, specialNote, type VerbClass, type VerbForm } from "./conjugate";
 
 const v = (dict: string, reading: string, cls: VerbClass) => ({ dict, reading, cls });
 const word = (verb: ReturnType<typeof v>, form: VerbForm) => conjugate(verb, form)?.word;
@@ -142,5 +142,38 @@ describe("vocab cleanup cases (2026-10)", () => {
     expect(conjugate(v, "可能")).toBeNull();
     expect(conjugate(v, "受身")).toBeNull();
     expect(conjugate(v, "ない")).toEqual({ word: "見られない", reading: "みられない" });
+  });
+});
+
+describe("沒有這個形的動詞（2026-11-29 掃描）", () => {
+  const v = (w: string, r: string, c: VerbClass) => parseVerb(w, r, c)!;
+  it("名詞・する 的「・」拿掉", () => {
+    expect(conjugate(v("あいさつ・する", "あいさつ・する", "サ変"), "ます")?.word).toBe("あいさつします");
+    expect(conjugate(v("お祝い・する", "おいわい", "サ変"), "て")).toEqual({ word: "お祝いして", reading: "おいわいして" });
+  });
+  it("できる、分かる、見える 沒有可能形", () => {
+    expect(conjugate(v("できる", "できる", "一段"), "可能")).toBeNull();
+    expect(conjugate(v("分かる", "わかる", "五段"), "可能")).toBeNull();
+    expect(conjugate(v("見える", "みえる", "一段"), "受身")).toBeNull();
+    expect(conjugate(v("できる", "できる", "一段"), "ない")?.word).toBe("できない");
+  });
+  it("無意志動詞沒有可能、意向、命令；受身（雨に降られる）留著", () => {
+    expect(conjugate(v("咲く", "さく", "五段"), "可能")).toBeNull();
+    expect(conjugate(v("晴れる", "はれる", "一段"), "命令")).toBeNull();
+    expect(conjugate(v("降る", "ふる", "五段"), "受身")?.word).toBe("降られる");
+  });
+  it("敬語、謙讓語", () => {
+    expect(conjugate(v("いらっしゃる", "いらっしゃる", "五段"), "可能")).toBeNull();
+    expect(conjugate(v("いらっしゃる", "いらっしゃる", "五段"), "命令")?.word).toBe("いらっしゃい");
+    expect(conjugate(v("ご覧になる", "ごらんになる", "五段"), "命令")).toBeNull();
+    expect(conjugate(v("いただく", "いただく", "五段"), "可能")?.word).toBe("いただける");
+    expect(conjugate(v("申す", "もうす", "五段"), "受身")).toBeNull();
+  });
+  it("くれる 的命令形是くれ", () => {
+    expect(conjugate(v("くれる", "くれる", "一段"), "命令")?.word).toBe("くれ");
+    expect(conjugate(v("くれる", "くれる", "一段"), "可能")).toBeNull();
+  });
+  it("練習不出沒有的形", () => {
+    expect(formsFor(v("できる", "できる", "一段"), ["可能", "ない", "て"])).toEqual(["ない", "て"]);
   });
 });

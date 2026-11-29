@@ -79,7 +79,42 @@ export type Verb = {
 };
 
 // 可能動詞不再變這幾個形（「見られられる」不自然）
-const NOT_FOR_POTENTIAL = new Set<string>(["可能", "受身", "意向", "命令"]);
+const NOT_FOR_POTENTIAL = new Set<string>(["可能", "受身", "意向", "命令", "禁止"]);
+
+// ── 沒有這個形的動詞（2026-11-29 全部 497 個動詞掃過一遍）──────────────
+const NONVOLITIONAL: VerbForm[] = ["可能", "意向", "命令", "禁止"];
+const NO_FORMS: [dicts: string[], forms: VerbForm[]][] = [
+  // 本身就是可能的意思：できる＝する的可能形；分かれる／見えられる是錯的
+  [["できる", "分かる", "わかる", "見える", "聞こえる", "要る"], ["可能", "受身", "意向", "命令", "禁止"]],
+  // ある：あれる、あられる不存在；あろう、あれ是文言
+  [["ある"], ["可能", "受身", "意向", "命令", "禁止"]],
+  // 不是自己能控制的（自然現象、狀態變化）：咲ける、降ろう、晴れろ 不用
+  [
+    [
+      "なくなる", "亡くなる", "かかる", "たまる", "やむ", "乾く", "渇く", "咲く", "困る", "始まる", "止まる", "閉まる", "決まる",
+      "治る", "減る", "降る", "鳴る", "空く", "見つかる", "違う", "間に合う", "役に立つ", "風邪をひく", "冷える", "切れる", "割れる",
+      "倒れる", "増える", "壊れる", "売れる", "汚れる", "溶ける", "焦げる", "燃える", "生まれる", "疲れる", "破れる", "折れる",
+      "晴れる", "取れる", "ぬれる", "モテる", "もてる", "増加する", "沸騰する", "流行する", "故障する", "夏バテする", "怪我をする",
+    ],
+    NONVOLITIONAL,
+  ],
+  [["似る", "足りる"], ["可能", "受身", "意向", "命令", "禁止"]],
+  // 尊敬語：いらっしゃれる、おっしゃられる 不存在；ご覧になる的命令是「ご覧なさい」
+  [["いらっしゃる", "おっしゃる", "くださる", "なさる", "召し上がる"], ["可能", "受身", "意向", "禁止"]],
+  [["ご覧になる"], ["可能", "受身", "意向", "命令", "禁止"]],
+  // 謙讓語：自己的動作，不會被動、不會命令自己（いただける 是常用的，留著）
+  [["いただく"], ["受身", "命令", "禁止"]],
+  [["いたす", "申す", "参る", "存じる", "拝見する"], ["可能", "受身", "命令", "禁止"]],
+  // くれる：くれられる 不存在
+  [["くれる"], ["可能", "受身"]],
+];
+const NO_FORM = new Map<string, Set<VerbForm>>();
+for (const [dicts, forms] of NO_FORMS) for (const d of dicts) NO_FORM.set(d, new Set([...(NO_FORM.get(d) ?? []), ...forms]));
+
+/** 這個動詞沒有這個形（可能動詞、無意志動詞、敬語…） */
+export function hasNoForm(v: Pick<Verb, "dict" | "potential">, form: VerbForm): boolean {
+  return (!!v.potential && NOT_FOR_POTENTIAL.has(form)) || !!NO_FORM.get(v.dict)?.has(form);
+}
 
 // ── 從單字庫的寫法取出辭書形 ─────────────────────────────
 
@@ -121,10 +156,11 @@ export function parseVerb(word: string, reading: string, cls: VerbClass): { dict
   const wInRaw = inner(word.match(BRACKET));
   const wIn = wInRaw && /[うくぐすつぬぶむる]$/.test(wInRaw) ? wInRaw : null;
   const rIn = inner(reading.match(BRACKET));
-  let w = (wIn ?? lastPart(word.replace(BRACKET, ""))).trim();
-  let r = lastPart(reading.replace(BRACKET, ""));
+  // 「あいさつ・する」「お祝い・する」：單字庫用「・」隔開名詞和する，變化時拿掉
+  let w = (wIn ?? lastPart(word.replace(BRACKET, ""))).replace(/・/g, "").trim();
+  let r = lastPart(reading.replace(BRACKET, "")).replace(/・/g, "");
   // 讀音括號裡是平假名辭書形（よみます［よむ］）就直接用；是漢字（よみます（読む））就從ます形推
-  if (rIn && isKana(rIn)) r = rIn;
+  if (rIn && isKana(rIn)) r = rIn.replace(/・/g, "");
   w = toDict(w, cls);
   r = toDict(r, cls);
   if (!w || !r || !isKana(r)) return null;
@@ -173,6 +209,8 @@ function conjugateKana(r: string, cls: VerbClass, form: Exclude<VerbForm, "尊�
     return s + t[form];
   }
   if (cls === "一段") {
+    // くれる 的命令形是「くれ」（不是くれろ）
+    if (r === "くれる" && form === "命令") return "くれ";
     const s = r.replace(/る$/, "");
     const t: Record<typeof form, string> = {
       ます: "ます", ない: "ない", て: "て", た: "た", 可能: "られる", 意向: "よう",
@@ -232,7 +270,7 @@ export type Conjugated = { word: string; reading: string };
 
 /** 某個動詞的某一形；沒有（例如沒有特別尊敬形）回傳 null */
 export function conjugate(v: Pick<Verb, "dict" | "reading" | "cls" | "potential">, form: VerbForm): Conjugated | null {
-  if (v.potential && NOT_FOR_POTENTIAL.has(form)) return null;
+  if (hasNoForm(v, form)) return null;
   if (form === "尊敬") return HONORIFIC[v.reading] ?? null;
   const r = conjugateKana(v.reading, v.cls, form);
   if (!r) return null;
@@ -259,8 +297,8 @@ export function checkConjugation(answer: string, right: Conjugated): boolean {
 }
 
 /** 哪些形適用這類動詞（尊敬只限特別形） */
-export function formsFor(v: Pick<Verb, "reading">, forms: readonly VerbForm[]): VerbForm[] {
-  return forms.filter((f) => f !== "尊敬" || Boolean(HONORIFIC[v.reading]));
+export function formsFor(v: Pick<Verb, "dict" | "reading" | "potential">, forms: readonly VerbForm[]): VerbForm[] {
+  return forms.filter((f) => !hasNoForm(v, f) && (f !== "尊敬" || Boolean(HONORIFIC[v.reading])));
 }
 
 // ── 分類提示：哪些動詞要特別記 ────────────────────────────
