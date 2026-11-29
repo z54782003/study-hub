@@ -195,8 +195,10 @@ export function VerbTable({ verbs, initialForm, initialGroup }: { verbs: Verb[];
               {part.hint && <span className="ml-auto font-semibold text-accent">{part.hint}</span>}
             </h2>
             <ul className="divide-y divide-line border-t border-line" lang="ja">
-              {part.rows.map(({ v, c }) => {
+              {part.rows.map(({ v, c }, i) => {
                 const exception = formException(v, form);
+                // 同一段裡一樣的說明（う結尾：う→わ…）只在第一個寫，後面只留「特殊」標籤
+                const firstOfKind = !exception || !part.rows.slice(0, i).some((r) => formException(r.v, form) === exception);
                 return (
                   <li key={v.id} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2 py-1.5 pl-4">
                     <span className="min-w-0">
@@ -211,7 +213,7 @@ export function VerbTable({ verbs, initialForm, initialGroup }: { verbs: Verb[];
                     <span className="min-w-0">
                       <span className="block font-semibold">{c.word}</span>
                       {c.word !== c.reading && <span className="block text-xs text-muted">{c.reading}</span>}
-                      {exception && (
+                      {exception && firstOfKind && (
                         <span className="block text-xs text-due" lang="zh-Hant">
                           {exception}
                         </span>
