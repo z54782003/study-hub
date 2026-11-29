@@ -126,7 +126,7 @@ export async function JournalTab({ month, thisMonth, selected, now }: { month: s
             </p>
             {sel.highlight && (
               <p>
-                <span className="label mr-2">最棒的事</span>
+                <span className="label mr-2">日記</span>
                 {sel.highlight}
               </p>
             )}

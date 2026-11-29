@@ -340,6 +340,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           )}
         </details>
       )}
+
+      {/* 底部「下一件」按鈕會蓋住最後一段：多留空間 */}
+      <div aria-hidden className="h-16 md:col-span-2" />
     </div>
   );
 }

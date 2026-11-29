@@ -2,17 +2,18 @@
 import { useRef, useState } from "react";
 import { AUTO_HABITS, HABITS, MOODS, type JournalEntry, type JournalPatch } from "@/lib/journal";
 
-/** 今日頁的日記：心情、睡眠、習慣一點就存；Highlight／Lesson 點開才出現，離開欄位或停手 1 秒就存 */
+/** 今日頁的日記：心情、睡眠、習慣一點就存；日記只有一格（Notion 的 Highlight），寫完按「送出」才存 */
 export function JournalCard({ initial, past }: { initial: JournalEntry; past: boolean }) {
   const [entry, setEntry] = useState(initial);
-  const [open, setOpen] = useState(!!(initial.highlight || initial.lesson));
+  /** 已經存到 Notion 的日記文字（跟格子裡的不一樣＝還沒送出） */
+  const [savedText, setSavedText] = useState(initial.highlight);
+  const [textState, setTextState] = useState<"idle" | "saving" | "error">("idle");
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
   // 一次只送一個請求（第一次會建新的日記頁，同時送兩個會建出兩筆）
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
-  const send = (patch: JournalPatch) => {
+  const send = (patch: JournalPatch, onDone?: (ok: boolean) => void) => {
     setState("saving");
     queue.current = queue.current.then(async () => {
       try {
@@ -27,9 +28,11 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
         setEntry((e) => ({ ...e, id: data.entry.id, url: data.entry.url, habits: { ...e.habits, "✍🏻 Journal": data.entry.habits["✍🏻 Journal"] } }));
         setState("saved");
         setError(null);
+        onDone?.(true);
       } catch (e) {
         setState("error");
         setError(e instanceof Error ? e.message : String(e));
+        onDone?.(false);
       }
     });
   };
@@ -38,16 +41,15 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
     setEntry((e) => ({ ...e, ...patch, habits: { ...e.habits, ...patch.habits } }));
     send(patch);
   };
-  const typeText = (k: "highlight" | "lesson", v: string) => {
-    setEntry((e) => ({ ...e, [k]: v }));
-    clearTimeout(timers.current[k]);
-    timers.current[k] = setTimeout(() => send({ [k]: v }), 1000);
-  };
-  const flush = (k: "highlight" | "lesson") => {
-    if (!timers.current[k]) return;
-    clearTimeout(timers.current[k]);
-    delete timers.current[k];
-    send({ [k]: entry[k] });
+  const dirty = entry.highlight !== savedText;
+  const submit = () => {
+    if (!dirty || textState === "saving") return;
+    const text = entry.highlight;
+    setTextState("saving");
+    send({ highlight: text }, (ok) => {
+      setTextState(ok ? "idle" : "error");
+      if (ok) setSavedText(text);
+    });
   };
 
   const sleep = entry.sleep;
@@ -124,31 +126,27 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
         {entry.studyHours ? `・讀書 ${entry.studyHours} 小時` : ""}
       </p>
 
-      {open ? (
-        <div className="space-y-2">
-          {(
-            [
-              ["highlight", "今天最棒的事"],
-              ["lesson", "今天卡到的事"],
-            ] as const
-          ).map(([k, label]) => (
-            <label key={k} className="block">
-              <span className="label">{label}</span>
-              <textarea
-                value={entry[k]}
-                onChange={(e) => typeText(k, e.target.value)}
-                onBlur={() => flush(k)}
-                rows={2}
-                className="mt-1 w-full resize-none rounded-xl border border-line bg-bg px-3 py-2 text-base outline-none focus:border-accent"
-              />
-            </label>
-          ))}
+      <div>
+        <textarea
+          value={entry.highlight}
+          onChange={(e) => setEntry((x) => ({ ...x, highlight: e.target.value }))}
+          rows={3}
+          aria-label="日記"
+          placeholder="今天發生了什麼？寫一句就好"
+          className="w-full resize-none rounded-xl border border-line bg-bg px-3 py-2 text-base outline-none focus:border-accent"
+        />
+        <div className="mt-1.5 flex items-center gap-2">
+          <span className="text-xs text-muted">{dirty ? "還沒送出" : savedText ? "已存到 Notion ✓" : ""}</span>
+          <button
+            type="button"
+            onClick={submit}
+            disabled={!dirty || textState === "saving"}
+            className="ml-auto h-10 rounded-xl bg-accent px-5 text-sm font-bold text-on-accent disabled:opacity-40"
+          >
+            {textState === "saving" ? "送出中…" : "送出"}
+          </button>
         </div>
-      ) : (
-        <button type="button" onClick={() => setOpen(true)} className="h-11 w-full rounded-xl border border-dashed border-line text-sm font-semibold text-ink-2">
-          寫一句（最棒的事／卡到的事）
-        </button>
-      )}
+      </div>
 
       {state === "error" && <p className="text-sm font-semibold text-bad">沒有存到：{error}</p>}
     </div>
