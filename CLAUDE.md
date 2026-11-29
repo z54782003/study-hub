@@ -74,7 +74,7 @@
 - **同一頁只換參數的切換**（例：動詞變化表的形／組）：Next 換參數時不顯示 loading，資料回來前畫面不動，網路慢就像沒反應。資料量不大的就整包給 client 元件、在手機上切（`src/app/ja/verbs/VerbTable.tsx`，`history.replaceState` 同步網址）；"use client" 檔案匯出的常數伺服器端拿不到值，共用常數放普通模組（`groups.ts`）。
 - **登入**：同一來源連錯 5 次鎖 10 分鐘（記在記憶體，`src/lib/loginLimit.ts`）。
 - 配色：中性色調暖（配合 Life Planner），主色藍和狀態色不變；圖示改藍色。
-- **字型與圖示**（2026-11-29 使用者從對照圖選的）：字型＝思源黑體 Noto Sans TC（`next/font/google`，build 時下載打包，`--font-noto-tc` → `--font-zh`）。心情、習慣、睡眠、步數、＋選單用 OpenMoji 黑色線條圖（`public/emoji/*.svg`，`<Emo name>` 用 CSS mask 上色、跟 currentColor，深色模式也可以），授權 CC BY-SA 4.0，紀錄頁日記分頁底部有標示。今日頁不要用 `truncate` 把字切成「…」（使用者不喜歡），長字換行。
+- **字型與圖示**（2026-11-29 使用者從對照圖選的）：字型＝思源黑體 Noto Sans TC（`next/font/google`，build 時下載打包，`--font-noto-tc` → `--font-zh`）。心情、習慣、睡眠、步數、＋選單用 OpenMoji 黑色線條圖（`public/emoji/*.svg`，`<Emo name>` 用 CSS mask 上色、跟 currentColor，深色模式也可以），授權 CC BY-SA 4.0，紀錄頁日記分頁底部有標示。今日頁不要用 `truncate` 把字切成「…」（使用者不喜歡），改成寫短：考試只顯示短名（`shortExamName`：動詞の形テスト→動詞の形、ビジネス日本語アチーブ→ビジネス、アチーブテスト→アチーブ、漢字テスト→漢字，／ 換成・），範圍（scope）只在考試頁顯示；還是太長就換行。
 
 ## 日文發音規則（`src/lib/speech.ts`，改之前先看測試）
 - 單字按鈕：≥2 個漢字、或假名開頭帶漢字（たこ焼き、お茶）照原字唸，否則唸假名；SPECIAL 例外清單（今日、二十歳、見学会、丈夫、飲み放題、時速、〜円札…）一律唸假名（丈夫照字送會唸成おっと）；漢字夾假名的（飲み放題）例句裡寫成「飲（の）み放題（ほうだい）」也整個換讀音（SPECIAL_MIXED）。

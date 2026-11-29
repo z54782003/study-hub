@@ -9,6 +9,7 @@ import type { CalendarEvent } from "@/lib/calendar";
 import Link from "next/link";
 import { getToday, today } from "@/lib/data";
 import { diffDays, formatJP } from "@/lib/dates";
+import { shortExamName } from "@/lib/examLabel";
 import { hasNotion } from "@/lib/notion";
 import { JournalCard } from "@/components/JournalCard";
 import { AddTxnButton } from "@/components/finance/TxnSheet";
@@ -102,7 +103,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       ? {
           id: "exam",
           title: "準備下一場考試",
-          sub: `${daysText(nextExam.daysLeft)} ${formatJP(nextExam.date)}・${nextExam.name}（${nextExam.scope}）`,
+          sub: `${daysText(nextExam.daysLeft)} ${formatJP(nextExam.date)}・${shortExamName(nextExam.name)}`,
           href: "/review/exam",
         }
       : null,
@@ -197,7 +198,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <>
               <span className="shrink-0 font-bold tabular-nums">{exam.daysLeft === 0 ? "今天考試" : `考試 ${exam.daysLeft} 天`}</span>
               <span className="text-ink" lang="ja">
-                {exam.name}
+                {shortExamName(exam.name)}
               </span>
             </>
           ) : (
@@ -226,7 +227,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <Icon name="bell" size={16} className="shrink-0 text-exam" />
             <span className="font-bold whitespace-nowrap text-exam">考試・{daysText(e.daysLeft)}</span>
             <span className="min-w-0 font-semibold" lang="ja">
-              {e.name}（{e.scope}）
+              {shortExamName(e.name)}
             </span>
           </a>
         ))}
