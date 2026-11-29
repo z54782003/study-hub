@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookOf, isBook, lessonNo, parseAnswers, splitLine } from "./speaking";
+import { answerSegments, answerSpeech, bookOf, isBook, lessonNo, parseAnswers, splitLine } from "./speaking";
 
 describe("parseAnswers", () => {
   it("splits items on blank lines and reads the label", () => {
@@ -31,5 +31,31 @@ describe("splitLine", () => {
     expect(bookOf("中級 L1")).toBe(null);
     expect(isBook("初級")).toBe(true);
     expect(isBook(undefined)).toBe(false);
+  });
+});
+
+describe("answerSegments", () => {
+  it("keeps readings for Ruby and splits out optional parts", () => {
+    expect(answerSegments("週末（に）、渋谷（しぶや）で映画を見ます。")).toEqual([
+      { text: "週末", optional: false },
+      { text: "（に）", optional: true },
+      { text: "、渋谷（しぶや）で映画を見ます。", optional: false },
+    ]);
+    expect(answerSegments("週末（しゅうまつ）（に）")).toEqual([
+      { text: "週末（しゅうまつ）", optional: false },
+      { text: "（に）", optional: true },
+    ]);
+    expect(answerSegments("でも、（ファッション）雑誌を")).toEqual([
+      { text: "でも、", optional: false },
+      { text: "（ファッション）", optional: true },
+      { text: "雑誌を", optional: false },
+    ]);
+  });
+  it("treats a one-kana particle after a single kanji as optional unless it is a real word", () => {
+    expect(answerSegments("海（へ）行かない？")[1]).toEqual({ text: "（へ）", optional: true });
+    expect(answerSegments("荷（に）が重い")).toEqual([{ text: "荷（に）が重い", optional: false }]);
+  });
+  it("drops optional parts from speech", () => {
+    expect(answerSpeech("海（うみ）（へ）行（い）かない？")).toBe("海（うみ）行（い）かない？");
   });
 });

@@ -209,7 +209,7 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
                     <>
                       <span lang="ja">{item.prompt}</span>
                       {answer && <span className="block text-bad" lang="ja">✗ {answer}</span>}
-                      <span className="block text-ok" lang="ja">✓ {item.answer}</span>
+                      <span className={`block text-ok ${hasReadings(normalizeReadings(item.answer)) ? "pt-1 leading-[2.2]" : ""}`} lang="ja">✓ <Ruby text={normalizeReadings(item.answer)} /></span>
                     </>
                   )}
                   {item.kind === "n3" && `${item.word}（${item.reading}）${item.meaning}`}
@@ -657,7 +657,7 @@ function RecallDetail({ item }: { item: RecallItem }) {
       <p className="text-sm text-muted">{[item.pos, item.level, item.status].filter(Boolean).join("・")}</p>
       {item.note && (
         <p className="text-sm whitespace-pre-wrap text-muted" lang="ja">
-          {item.note}
+          <Ruby text={item.note} />
         </p>
       )}
     </div>

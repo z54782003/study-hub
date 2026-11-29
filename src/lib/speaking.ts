@@ -48,3 +48,38 @@ export const bookOf = (lesson: string): Book | null => BOOKS.find((b) => lesson.
 
 /** 課次排序：「初中級 L9」→ 9 */
 export const lessonNo = (lesson: string) => Number(lesson.match(/L(\d+)/)?.[1] ?? 0);
+
+/** 解答裡可以省略的部分：「週末（に）」「（ファッション）雑誌」——不是讀音的括號 */
+export type AnswerSeg = { text: string; optional: boolean };
+
+const KANJI_END = /[一-鿿々〆ヶ]$/;
+const PARTICLE = /^(?:を|に|へ|が|は|で|と|も|の|から|まで|より)$/;
+/** 讀音剛好是一個助詞的單一漢字（荷（に）、歯（は）、葉（は）、戸（と）…）還是當讀音 */
+const ONE_KANA_WORD = /(?:^|[^一-鿿々〆ヶ])[荷歯葉戸藻蚊]$/;
+
+/**
+ * 拆出可省略的括號；「漢字（かな）」讀音留在原文給 Ruby 顯示。
+ * 漢字後面接的單一助詞（週末（に）、海（へ））是可省略的助詞，不是讀音；
+ * 標了讀音以後（週末（しゅうまつ）（に））第二個括號前面不是漢字，也一樣算可省略。
+ */
+export function answerSegments(text: string): AnswerSeg[] {
+  const out: AnswerSeg[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/[（(]([^（()）]+)[）)]/g)) {
+    const before = text.slice(0, m.index);
+    const reading = KANJI_END.test(before) && /^[぀-ヿー・]+$/.test(m[1]) && (!PARTICLE.test(m[1]) || ONE_KANA_WORD.test(before));
+    if (reading) continue;
+    if (m.index > last) out.push({ text: text.slice(last, m.index), optional: false });
+    out.push({ text: m[0], optional: true });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), optional: false });
+  return out;
+}
+
+/** 念的時候不念可省略的部分（不然「海（へ）」會被當成讀音念成「へ」） */
+export const answerSpeech = (text: string) =>
+  answerSegments(text)
+    .filter((s) => !s.optional)
+    .map((s) => s.text)
+    .join("");

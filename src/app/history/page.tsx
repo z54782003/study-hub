@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { getGoals, getHistoryView, today } from "@/lib/data";
 import { Icon } from "@/components/Icon";
+import { Ruby } from "@/components/Ruby";
+import { hasReadings, normalizeReadings } from "@/lib/furigana";
 import { MonthSwipe } from "./MonthSwipe";
 import { JournalTab } from "./JournalTab";
 import { MoneyTab } from "./MoneyTab";
@@ -294,8 +296,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                       </span>
                     )}
                     {a.reference && (
-                      <span className="block text-ok" lang="ja">
-                        ✓ {a.reference}
+                      <span className={`block text-ok ${hasReadings(normalizeReadings(a.reference)) ? "pt-1 leading-[2.2]" : ""}`} lang="ja">
+                        ✓ <Ruby text={normalizeReadings(a.reference)} />
                       </span>
                     )}
                   </span>
