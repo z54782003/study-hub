@@ -40,7 +40,7 @@
 - **課堂筆記**（`src/lib/noteGrammar.ts`）：`## 文法` 底下 `①…` 段落，條列 句型／說明／例／⚠️易錯；例句可用「／」分句或接表格。說明和易錯只顯示粗體重點，其餘收在「看完整」。依 last_edited_time 快取，筆記改了會自動更新。
 
 ## 學習計畫階段（`STAGES`，`src/lib/config.ts`；判斷在 `src/lib/stages.ts`）
-- 日本語計畫頁 2026-11-16 改版：四個階段，每個只有一件「每天必做」（今日頁「必做」組，其餘放「有空再做」）。用日期決定目前階段，11/16 算階段 1。
+- 日本語計畫頁 2026-11-16 改版：四個階段，每個只有一件「每天必做」（今日頁待辦清單標「必做」排最前面，其餘學習項目排在 Life Planner 待辦後面）。用日期決定目前階段，11/16 算階段 1。
   1. 期末衝刺 11/17–12/18：看課堂筆記＋準備下一場考試；到期複習只出題庫到期題；不出 N3。
   2. 寒假清債 12/19–1/6：初級單字測驗 1 課（L1–L15 輪流）＋題庫錯題 20 題（只出 ❌／未作答）；N3 單字等題庫積壓清空或 1/1 才開始；文型暫停；沒有上課列。
   3. 1 月期 1/7–4/7：N3 單字 25 個＋平日 1 個文型。
@@ -57,7 +57,7 @@
 - **本季目標**（紀錄頁，`src/lib/goals.ts`、`getGoals`）：讀 🏔 Goals（`DS.goals`）裡 Level＝Quarter、Period＝這一季（`Q4 2026`）、Area 是 🇯🇵 Japanese／🇬🇧 English 的關鍵結果。名稱含 TED／days／backlog 的由 App 算，數字有變就**寫回 Goals 的 Current**（10 分鐘快取）：
   - TED＝TED Log 這一季有「完成日」的支數；days＝這一季有作答、或 Journal 勾了「🇯🇵 Class Review」的天數；backlog＝Target −「初級」還是「未複習」的課堂筆記篇數。
   - 其他關鍵結果照 Notion 填的 Current 顯示，不寫回。每季要在 Goals 新增下一季的 KR（Period 選 Q1 2027…）。
-- **待辦卡**（2026-11-29 起，`src/lib/tasks.ts`＋測試、`src/lib/tasksData.ts`、`src/components/PlannerTasks.tsx`、新增表單 `TaskForm.tsx`）：📅 Tasks（`DS.tasks`）**全部 Area**（學習類也在這裡，不再放「有空再做」，2026-11-29 使用者要合成一個清單）放今日頁「待辦」卡（在學習任務和生活卡中間）。打勾寫回 Notion（Status＝Done、Completed at＝今天；取消改回原本的 Status、清掉 Completed at）。顯示沒完成且（Due ≤ 今天，或 Status＝Today／In progress）的，不分類（使用者不要分組），一個清單：沒完成的在前、逾期和 High 在前；今天完成的留著可取消；之後 7 天的收在「之後 7 天還有 N 件」。打勾共用 `/api/tasks/done`。「＋ 新增」→ `POST /api/tasks`：內容、到期日（預設今天，可清空）、重要（Priority＝High），寫入 Area＝🏠 Life、Status＝Queued、Source＝Manual（表單不選 Area）。
+- **今日頁待辦**（2026-11-29 起，`src/components/TaskList.tsx`、`src/lib/tasks.ts`＋測試、`src/lib/tasksData.ts`、新增表單 `TaskForm.tsx`）：學習必做（標「必做」）→ 📅 Tasks（`DS.tasks`，**全部 Area**）→ 其他學習項目（原「有空再做」），**合成一個清單、不分類**（使用者要求）。沒有「下一件」底部按鈕（使用者說不需要）。Tasks 顯示沒完成且（Due ≤ 今天，或 Status＝Today／In progress）的，逾期和 High（標「重要」）在前；打勾寫回 Notion（`/api/tasks/done`：Status＝Done、Completed at＝今天；取消改回原本的 Status）；今天完成的留著可取消；之後 7 天的收在清單底部「之後 7 天還有 N 件」。學習項目打勾只存在這台裝置。「＋ 新增」→ `POST /api/tasks`：內容、到期日（預設今天，可清空）、重要（Priority＝High），寫入 Area＝🏠 Life、Status＝Queued、Source＝Manual。
 - Goals、Tasks 兩個資料庫要加 integration 連線，沒連會顯示讀取失敗。
 - **右下角「＋」**（`src/components/QuickAdd.tsx`）：點了跳出「記一筆／寫日記／新增待辦」（寫日記＝`GET /api/journal` 讀今天的日記、在底部表單裡用 JournalCard；新增待辦＝TaskForm）。只在 `/history`、`/ja`、`/en`、`/review`、`/mistakes`；今日頁本身就有這三張卡、而且會蓋到日記的送出鈕，所以不放；其他頁底部有按鈕會擋到。
 - **記帳**（2026-11-29 起，`src/lib/finance.ts` 純邏輯＋測試、`src/lib/financeData.ts` 讀寫）：Life Planner Finance 的 🍩 Transactions（`DS.transactions`）、💵 Categories（`DS.categories`，10 分鐘快取）、Card statements（`DS.statements`）。integration 要連線到 Notion 的「Finance databases」頁。
@@ -68,7 +68,7 @@
   - **健康 App**（2026-11-29）：iPhone 捷徑每晚 POST `/api/health`（`Authorization: Bearer HEALTH_TOKEN`，Vercel 環境變數，使用者自己產生；這支不走登入 middleware），`{ date?, sleep?, steps? }` 寫進那天日記的 Sleep hours 和 **Steps**（2026-11-29 使用者要求新增的數字欄位）。sleep 送小時／分鐘／秒都會換成小時（`parseHealth`）。網頁 App 讀不到 HealthKit，捷徑檔要簽章也沒辦法從雲端產生，所以給使用者逐步設定說明。日記卡顯示步數，睡眠仍可手動調。
   - 紀錄頁「日記」分頁（`/history?tab=journal`）：月曆格子＝心情顏色＋勾了幾個習慣、各習慣這個月天數和連續天數（今天還沒勾不算斷）、選的那天內容；「修改這天的日記」連到 `/?d=那天`。
 - **整合規劃**（2026-11-29）：輸入放今日頁、回顧放紀錄頁的分頁，底部導覽不加格子。之後：Goals 全部 Area（Tasks 擴大已做）、月底整理 Monthly review 數字；Reading／Weekly schedule 唯讀；Meals、Travel 等低頻的連到 Notion 就好。
-- **紀錄頁**：過去日子的每日統計（題數、答對、各類型）用 unstable_cache 快取，只有今天和選的那一天即時讀；「這週回顧」＝這週讀了幾天、各類型正確率、最弱的類型。
+- **紀錄頁**：本季目標包在 Suspense 裡後到（它要算天數、寫回 Goals，比較慢），其他先顯示。過去日子的每日統計（題數、答對、各類型）用 unstable_cache 快取，只有今天和選的那一天即時讀；「這週回顧」＝這週讀了幾天、各類型正確率、最弱的類型。
 - **離線**（`public/sw.js`）：看過的頁面連不上時用上次的內容（唯讀）；API、音檔、PDF 不快取。改了快取規則要把 `VERSION` 加一。連不上時只用同一個網址的快取；換頁的 RSC 資料不能用別的參數頂替（v2，2026-11-29），只有整頁打開才退而求其次。
 - **同一頁只換參數的切換**（例：動詞變化表的形／組）：Next 換參數時不顯示 loading，資料回來前畫面不動，網路慢就像沒反應。資料量不大的就整包給 client 元件、在手機上切（`src/app/ja/verbs/VerbTable.tsx`，`history.replaceState` 同步網址）；"use client" 檔案匯出的常數伺服器端拿不到值，共用常數放普通模組（`groups.ts`）。
 - **登入**：同一來源連錯 5 次鎖 10 分鐘（記在記憶體，`src/lib/loginLimit.ts`）。

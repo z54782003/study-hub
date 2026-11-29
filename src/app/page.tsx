@@ -15,8 +15,7 @@ import { AddTxnButton } from "@/components/finance/TxnSheet";
 import { daySpent, dueStatements, money, yen } from "@/lib/finance";
 import { dayTxns, getStatements } from "@/lib/financeData";
 import { getJournal } from "@/lib/journalData";
-import { PlannerTasks } from "@/components/PlannerTasks";
-import { todayList, upcoming } from "@/lib/tasks";
+import { dueText, todayList, upcoming } from "@/lib/tasks";
 import { getPlannerTasks } from "@/lib/tasksData";
 
 export const dynamic = "force-dynamic";
@@ -152,14 +151,25 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // 每個階段只有一件必做（stage.mustTasks），其他照這個順序放「有空再做」
   const ORDER = ["class-note", "exam", "beginner-vocab", "n2-grammar", "n3", "preview", "review", "pending-notes", "nhk", "ted", "reading"];
   const pick = (ids: string[]) => ids.flatMap((id) => (tasks[id] ? [tasks[id]] : []));
-  const mustRows: TaskRow[] = pick(stage.mustTasks);
+  const mustRows: TaskRow[] = pick(stage.mustTasks).map((r) => ({ ...r, must: true }));
   // 上課那條分隔線放在「看今天的課堂筆記」前面
   const classAt = mustRows.findIndex((r) => typeof r !== "string" && r.id === "class-note");
   const classTime = termFor(t.date)?.classTime;
   if (classAt >= 0) mustRows.splice(classAt, 0, classTime ? `${classTime} 上課` : "上課（時間未定）");
-  const optionalRows: TaskRow[] = [
-    ...pick(ORDER.filter((id) => !stage.mustTasks.includes(id))),
-  ];
+  const optionalRows: TaskRow[] = pick(ORDER.filter((id) => !stage.mustTasks.includes(id)));
+  // Life Planner 的 Tasks（全部 Area）：打勾寫回 Notion
+  const plannerRows: TaskRow[] = planner
+    ? todayList(planner.open, t.date, planner.doneToday).map((p) => ({
+        id: `todo-${p.id}`,
+        title: p.title,
+        sub: dueText(p, t.date) || undefined,
+        tag: p.priority === "High" ? "重要" : undefined,
+        href: p.url,
+        external: true,
+        remote: { id: p.id, done: p.status === "Done", prev: p.status === "Done" ? null : p.status },
+      }))
+    : [];
+  const later = planner ? upcoming(planner.open, t.date) : [];
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-x-5 md:[grid-auto-flow:dense]">
@@ -288,20 +298,30 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       </section>
 
       <div className="md:col-start-1">
+        {/* 必做 → Life Planner 待辦 → 有空再做，合成一個清單 */}
         <TaskList
           date={t.date}
-          groups={[
-            { title: "必做", rows: mustRows },
-            { title: "有空再做", rows: optionalRows },
-          ]}
+          rows={[...mustRows, ...plannerRows, ...optionalRows]}
+          addDay={t.past ? undefined : t.date}
+          footer={
+            later.length > 0 ? (
+              <details className="text-sm">
+                <summary className="cursor-pointer text-xs font-semibold text-muted">之後 7 天還有 {later.length} 件</summary>
+                <ul className="mt-1 space-y-1">
+                  {later.map((p) => (
+                    <li key={p.id} className="flex gap-2 text-ink-2">
+                      <span className="w-11 shrink-0 text-xs text-muted tabular-nums">{p.due!.slice(5).replace("-", "/")}</span>
+                      <a href={p.url} target="_blank" rel="noreferrer" className="min-w-0 truncate">
+                        {p.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : undefined
+          }
         />
       </div>
-
-      {planner && (
-        <section aria-label="待辦" className="card p-4 md:col-start-1">
-          <PlannerTasks day={t.date} items={todayList(planner.open, t.date, planner.doneToday)} later={upcoming(planner.open, t.date)} />
-        </section>
-      )}
 
       <section aria-label={`${dayWord}的生活`} className="card space-y-3.5 p-4 md:col-start-1">
         <div className="flex items-center gap-2.5">
@@ -347,8 +367,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </details>
       )}
 
-      {/* 底部「下一件」按鈕會蓋住最後一段：多留空間 */}
-      <div aria-hidden className="h-16 md:col-span-2" />
     </div>
   );
 }

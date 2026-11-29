@@ -76,3 +76,14 @@ export const areaLabel = (a: string) => {
   const icon = a.split(" ")[0];
   return AREA_ZH[a] ? `${icon} ${AREA_ZH[a]}` : a;
 };
+
+/** 待辦清單的副標：逾期 N 天／今天／明天／12/03／進行中 */
+export function dueText(t: PlannerTask, day: string): string {
+  if (t.due) {
+    if (t.due === day) return "今天";
+    const diff = Math.round((Date.parse(`${t.due}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86400000);
+    if (diff < 0) return `逾期 ${-diff} 天`;
+    return diff === 1 ? "明天" : t.due.slice(5).replace("-", "/");
+  }
+  return t.status === "In progress" ? "進行中" : "";
+}
