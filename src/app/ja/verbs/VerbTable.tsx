@@ -2,6 +2,7 @@
 import { Speak } from "@/components/Speak";
 import { useState } from "react";
 import { GROUPS, type Group } from "./groups";
+import { RuleSummary } from "./RuleSummary";
 import Link from "next/link";
 import {
   FORMS,
@@ -141,6 +142,14 @@ export function VerbTable({ verbs, initialForm, initialGroup }: { verbs: Verb[];
           </nav>
         )}
       </div>
+
+      <RuleSummary
+        form={form}
+        onPick={(f) => {
+          setForm(f);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+      />
 
       <section className="card mb-3 space-y-2 px-4 py-3 text-sm leading-relaxed">
         <div>
