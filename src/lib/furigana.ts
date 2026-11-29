@@ -1,10 +1,12 @@
 import { markWord } from "./usage";
-import { fixPrefixReading } from "./speech";
+import { fixPrefixReading, readingHasNumber } from "./speech";
 
 // 「面接（めんせつ）」→ 漢字上方小字讀音（<ruby>）；同時標出例句裡的單字本身
 export type RubyPart = { text: string; rt?: string; hit: boolean };
 
 const RUBY = /([一-鿿々〆ヶ]+)[（(]([぀-ヿー・]+)[）)]/g;
+// 前面帶數字的（3時（さんじ））：讀音連數字一起標的，數字也放在讀音底下
+const RUBY_NUM = /([0-9０-９][0-9０-９,，]*)?([一-鿿々〆ヶ]+)[（(]([぀-ヿー・]+)[）)]/g;
 
 /**
  * 「かな（漢字）」反過來寫的答案（② しゅうでん（終電）、だいすき（大好き））改成「漢字（かな）」，好顯示成上方小字讀音。
@@ -60,9 +62,11 @@ export function rubyParts(text: string, word = ""): RubyPart[] {
   // 1. 拆成「一般文字」和「漢字＋讀音」
   const tokens: { text: string; rt?: string }[] = [];
   let last = 0;
-  for (const m of text.matchAll(RUBY)) {
-    if (m.index > last) tokens.push({ text: text.slice(last, m.index) });
-    tokens.push({ text: m[1], rt: m[2] });
+  for (const m of text.matchAll(RUBY_NUM)) {
+    const withNum = !!m[1] && readingHasNumber(m[1], m[3]);
+    const start = withNum || !m[1] ? m.index : m.index + m[1].length;
+    if (start > last) tokens.push({ text: text.slice(last, start) });
+    tokens.push({ text: withNum ? m[1] + m[2] : m[2], rt: m[3] });
     last = m.index + m[0].length;
   }
   if (last < text.length) tokens.push({ text: text.slice(last) });

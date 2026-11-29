@@ -20,6 +20,9 @@ describe("splitLine", () => {
     expect(splitLine("Ｂ：お願いします。")).toEqual({ speaker: "Ｂ", text: "お願いします。", alt: false });
     expect(splitLine("（或）Ｂ：お願いします。")).toEqual({ speaker: "Ｂ", text: "お願いします。", alt: true });
     expect(splitLine("あっ！")).toEqual({ speaker: "", text: "あっ！", alt: false });
+    expect(splitLine("店員（てんいん）：いらっしゃいませ。")).toEqual({ speaker: "店員（てんいん）", text: "いらっしゃいませ。", alt: false });
+    expect(splitLine("病院（びょういん）の人（ひと）：はい。").speaker).toBe("病院（びょういん）の人（ひと）");
+    expect(splitLine("ええと、これは何ですか：").speaker).toBe("");
   });
   it("orders lessons by number", () => {
     expect(lessonNo("初中級 L12")).toBe(12);
@@ -54,6 +57,12 @@ describe("answerSegments", () => {
   it("treats a one-kana particle after a single kanji as optional unless it is a real word", () => {
     expect(answerSegments("海（へ）行かない？")[1]).toEqual({ text: "（へ）", optional: true });
     expect(answerSegments("荷（に）が重い")).toEqual([{ text: "荷（に）が重い", optional: false }]);
+  });
+  it("handles readings inside an optional part", () => {
+    expect(answerSegments("（私（わたし）は）学生（がくせい）です。")).toEqual([
+      { text: "（私（わたし）は）", optional: true },
+      { text: "学生（がくせい）です。", optional: false },
+    ]);
   });
   it("drops optional parts from speech", () => {
     expect(answerSpeech("海（うみ）（へ）行（い）かない？")).toBe("海（うみ）行（い）かない？");

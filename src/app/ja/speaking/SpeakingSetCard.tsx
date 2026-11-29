@@ -78,13 +78,14 @@ export function SpeakingSetCard({ set }: { set: SpeakingSet }) {
                       return (
                         <p key={j} className="grid grid-cols-[auto_1fr] gap-x-2">
                           <span className={`min-w-[1.6em] text-[13px] font-bold ${s.alt ? "text-muted" : "text-accent"}`}>
-                            {s.alt ? `或 ${s.speaker}` : s.speaker}
+                            {s.alt && "或 "}
+                            <Ruby text={s.speaker} />
                           </span>
                           <span>
                             {answerSegments(s.text).map((seg, k) =>
                               seg.optional ? (
                                 <span key={k} className="text-muted">
-                                  {seg.text}
+                                  <Ruby text={seg.text} />
                                 </span>
                               ) : (
                                 <Ruby key={k} text={seg.text} />

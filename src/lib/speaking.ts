@@ -31,11 +31,11 @@ export function parseAnswers(text: string): SpeakingItem[] {
     });
 }
 
-/** 「Ａ：こちらに…」→ 說話的人和台詞；「（或）Ｂ：…」標成另一種說法 */
+/** 「Ａ：こちらに…」「店員（てんいん）：…」→ 說話的人和台詞；「（或）Ｂ：…」標成另一種說法 */
 export function splitLine(line: string): { speaker: string; text: string; alt: boolean } {
   const alt = /^（或）/.test(line);
   const l = line.replace(/^（或）\s*/, "");
-  const m = l.match(/^([Ａ-ＺA-Z])\s*[：:]\s*(.*)$/);
+  const m = l.match(/^([Ａ-ＺA-Z]|[^：:。、？！「」\s]{1,8}?(?:[（(][぀-ゟー]+[）)])?(?:[^：:。、？！「」\s（(]{1,6}(?:[（(][぀-ゟー]+[）)])?)*)\s*[：:]\s*(.*)$/);
   return m ? { speaker: m[1], text: m[2], alt } : { speaker: "", text: l, alt };
 }
 
@@ -65,7 +65,8 @@ const ONE_KANA_WORD = /(?:^|[^一-鿿々〆ヶ])[荷歯葉戸藻蚊]$/;
 export function answerSegments(text: string): AnswerSeg[] {
   const out: AnswerSeg[] = [];
   let last = 0;
-  for (const m of text.matchAll(/[（(]([^（()）]+)[）)]/g)) {
+  // 括號裡可以再有一層讀音：（私（わたし）は）
+  for (const m of text.matchAll(/[（(]((?:[^（()）]|[（(][^（()）]*[）)])+)[）)]/g)) {
     const before = text.slice(0, m.index);
     const reading = KANJI_END.test(before) && /^[぀-ヿー・]+$/.test(m[1]) && (!PARTICLE.test(m[1]) || ONE_KANA_WORD.test(before));
     if (reading) continue;

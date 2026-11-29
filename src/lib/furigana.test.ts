@@ -83,3 +83,16 @@ describe("explanationSegments", () => {
     expect(explanationSegments("別人的丈夫（おっと）")).toEqual([{ text: "別人的丈夫", ruby: false }]);
   });
 });
+
+describe("rubyParts with numbers", () => {
+  it("puts the digits under a reading that includes them", () => {
+    expect(rubyParts("3時（さんじ）です")).toEqual([
+      { text: "3時", rt: "さんじ", hit: false },
+      { text: "です", hit: false },
+    ]);
+    expect(rubyParts("4、5回（かい）")).toEqual([
+      { text: "4、5", hit: false },
+      { text: "回", rt: "かい", hit: false },
+    ]);
+  });
+});
