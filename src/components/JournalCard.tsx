@@ -55,21 +55,29 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
   const sleep = entry.sleep;
   const setSleep = (v: number | null) => change({ sleep: v === null ? null : Math.min(Math.max(v, 0), 24) });
 
+  // 一行式輸入框：打字時自動長高（最多 6 行）
+  const grow = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 6 * 24 + 18)}px`;
+  };
+
   return (
-    <div className="space-y-2.5">
-      <div className="flex items-center gap-2">
-        <span className="text-[15px] font-bold">{past ? "這天的日記" : "今天的日記"}</span>
+    <div className="space-y-4">
+      <div className="flex items-baseline gap-2">
+        <h2 className="text-[17px] font-bold">{past ? "這天過得如何" : "今天過得如何"}</h2>
         <span className="text-xs text-muted" aria-live="polite">
-          {state === "saving" ? "儲存中…" : state === "saved" ? "已存到 Notion" : ""}
+          {state === "saving" ? "儲存中…" : state === "saved" ? "已存" : state === "error" ? "" : ""}
         </span>
         {entry.url && (
-          <a href={entry.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-accent">
+          <a href={entry.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-muted">
             Notion ↗
           </a>
         )}
       </div>
 
-      <div role="radiogroup" aria-label="心情" className="grid grid-cols-5 gap-1.5">
+      {/* 心情：大表情一排，選中的放大、底下一條線 */}
+      <div role="radiogroup" aria-label="心情" className="flex justify-between px-1">
         {MOODS.map((m) => {
           const on = entry.mood === m.value;
           return (
@@ -78,37 +86,24 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
               type="button"
               role="radio"
               aria-checked={on}
-              onClick={() => change({ mood: on ? null : m.value })}
               aria-label={m.label}
-              className={`grid h-10 place-items-center rounded-xl border ${on ? "border-accent bg-accent-soft" : "border-line"}`}
+              onClick={() => change({ mood: on ? null : m.value })}
+              className="flex size-12 flex-col items-center justify-center"
             >
-              <span className={`text-[20px] leading-none ${on ? "" : "opacity-60 grayscale-[40%]"}`} aria-hidden>
+              <span
+                aria-hidden
+                className={`text-[30px] leading-none transition ${on ? "scale-115" : entry.mood ? "opacity-30 grayscale" : "opacity-80"}`}
+              >
                 {m.emoji}
               </span>
+              <span className={`mt-1 h-[3px] w-5 rounded-full ${on ? "bg-accent" : "bg-transparent"}`} />
             </button>
           );
         })}
       </div>
 
-      <div className="flex items-center gap-2">
-        <span className="text-sm font-semibold">睡眠</span>
-        {entry.steps != null && (
-          <span className="text-sm text-ink-2 tabular-nums">
-            ・步數 <span className="font-bold text-ink">{entry.steps.toLocaleString("en-US")}</span>
-          </span>
-        )}
-        <div className="ml-auto flex items-center rounded-xl border border-line">
-          <button type="button" aria-label="少半小時" onClick={() => setSleep((sleep ?? 7.5) - 0.5)} className="grid h-9 w-10 place-items-center text-lg text-ink-2">
-            −
-          </button>
-          <span className="w-16 text-center text-[15px] font-bold tabular-nums">{sleep === null ? "—" : `${sleep} 小時`}</span>
-          <button type="button" aria-label="多半小時" onClick={() => setSleep(sleep === null ? 7 : sleep + 0.5)} className="grid h-9 w-10 place-items-center text-lg text-ink-2">
-            ＋
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-1">
+      {/* 習慣：圓形圖示一排，做到了亮起來 */}
+      <div className="grid grid-cols-6 gap-1" role="group" aria-label="習慣">
         {HABITS.map((h) => {
           const on = !!entry.habits[h.key];
           return (
@@ -116,36 +111,68 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
               key={h.key}
               type="button"
               aria-pressed={on}
+              aria-label={h.label}
               onClick={() => change({ habits: { [h.key]: !on } })}
-              className={`flex h-9 items-center justify-center gap-1 rounded-lg border px-1 text-xs font-semibold ${on ? "border-ok bg-ok-soft text-ok" : "border-line text-ink-2"}`}
+              className="flex flex-col items-center gap-1"
             >
-              <span aria-hidden>{h.icon}</span>
-              {h.label}
+              <span
+                aria-hidden
+                className={`grid size-11 place-items-center rounded-full text-[20px] transition ${
+                  on ? "bg-ok-soft ring-2 ring-ok" : "bg-card-2 opacity-60 grayscale"
+                }`}
+              >
+                {h.icon}
+              </span>
+              <span className={`text-[11px] font-semibold ${on ? "text-ok" : "text-muted"}`}>{h.short}</span>
             </button>
           );
         })}
       </div>
 
-      <div>
+      {/* 睡眠（健康 App 自動帶入，也可以自己調）・步數 */}
+      <div className="flex items-center gap-1 text-sm text-ink-2">
+        <span aria-hidden>😴</span>
+        <span className="ml-0.5 text-muted">睡眠</span>
+        <button type="button" aria-label="少半小時" onClick={() => setSleep((sleep ?? 7.5) - 0.5)} className="grid size-8 place-items-center rounded-full text-muted">
+          −
+        </button>
+        <span className="min-w-12 text-center font-semibold text-ink tabular-nums">{sleep === null ? "—" : `${sleep}h`}</span>
+        <button type="button" aria-label="多半小時" onClick={() => setSleep(sleep === null ? 7 : sleep + 0.5)} className="grid size-8 place-items-center rounded-full text-muted">
+          ＋
+        </button>
+        {entry.steps != null && (
+          <>
+            <span className="mx-2 text-line">|</span>
+            <span aria-hidden>👣</span>
+            <span className="ml-1 font-semibold text-ink tabular-nums">{entry.steps.toLocaleString("en-US")}</span>
+            <span className="ml-0.5 text-muted">步</span>
+          </>
+        )}
+      </div>
+
+      {/* 一行式日記，右邊直接送出 */}
+      <div className="flex items-end gap-2">
         <textarea
+          ref={grow}
           value={entry.highlight}
-          onChange={(e) => setEntry((x) => ({ ...x, highlight: e.target.value }))}
-          rows={3}
+          onChange={(e) => {
+            setEntry((x) => ({ ...x, highlight: e.target.value }));
+            grow(e.target);
+          }}
+          rows={1}
           aria-label="日記"
-          placeholder="今天發生了什麼？寫一句就好"
-          className="w-full resize-none rounded-xl border border-line bg-bg px-3 py-2 text-base outline-none focus:border-accent"
+          placeholder="今天發生了什麼？"
+          className="min-h-11 flex-1 resize-none rounded-2xl border border-line bg-bg px-3.5 py-2.5 text-base leading-6 outline-none focus:border-accent"
         />
-        <div className="mt-1.5 flex items-center gap-2">
-          <span className="text-xs text-muted">{dirty ? "還沒送出" : ""}</span>
-          <button
-            type="button"
-            onClick={submit}
-            disabled={!dirty || textState === "saving"}
-            className="ml-auto h-10 rounded-xl bg-accent px-5 text-sm font-bold text-on-accent disabled:opacity-40"
-          >
-            {textState === "saving" ? "送出中…" : "送出"}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={!dirty || textState === "saving"}
+          aria-label="送出日記"
+          className={`h-11 shrink-0 rounded-2xl px-4 text-sm font-bold ${dirty ? "bg-accent text-on-accent" : "bg-card-2 text-muted"}`}
+        >
+          {textState === "saving" ? "…" : dirty ? "送出" : savedText ? "✓" : "送出"}
+        </button>
       </div>
 
       {state === "error" && <p className="text-sm font-semibold text-bad">沒有存到：{error}</p>}
