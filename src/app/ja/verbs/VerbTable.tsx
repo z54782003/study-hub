@@ -5,7 +5,6 @@ import { GROUPS, type Group } from "./groups";
 import { RuleSummary } from "./RuleSummary";
 import Link from "next/link";
 import {
-  FORMS,
   FORM_LABEL,
   FORM_MEANING,
   GROUP_OF,
@@ -71,7 +70,7 @@ function partsOf(g: Group, list: Row[], form: VerbForm): Part[] {
  * 動詞變化表：切換「形」「組」都在手機上直接算（conjugate 是純函式），不等伺服器。
  * 以前每點一次都要重新向伺服器要整頁，動詞多、網路慢時畫面好幾秒不動，看起來像點了沒反應。
  */
-export function VerbTable({ verbs, initialForm, initialGroup }: { verbs: Verb[]; initialForm: VerbForm; initialGroup: Group }) {
+export function VerbTable({ verbs, initialForm, initialGroup, order, untaught }: { verbs: Verb[]; initialForm: VerbForm; initialGroup: Group; order: VerbForm[]; untaught: VerbForm[] }) {
   const [form, setFormState] = useState<VerbForm>(initialForm);
   const [group, setGroupState] = useState<Group>(initialGroup);
   // 網址跟著換（重新整理、分享都停在同一個形），但不觸發 Next 換頁
@@ -97,13 +96,15 @@ export function VerbTable({ verbs, initialForm, initialGroup }: { verbs: Verb[];
       {/* 常駐頂列：形＋組，捲到哪裡都能切 */}
       <div className="sticky top-0 z-10 -mx-4 mb-3 space-y-2 border-b border-line bg-bg px-4 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2.5">
         <div role="group" aria-label="形" className="-mx-4 flex gap-1.5 overflow-x-auto px-4">
-          {FORMS.map((f) => (
+          {order.map((f) => (
             <button
               type="button"
               key={f}
               onClick={() => setForm(f)}
               aria-pressed={f === form}
-              className={`flex h-9 shrink-0 items-center rounded-full border px-3 text-sm font-semibold whitespace-nowrap ${f === form ? "border-ink bg-ink text-bg" : "border-line bg-card text-ink-2"}`}
+              className={`flex h-9 shrink-0 items-center rounded-full border px-3 text-sm font-semibold whitespace-nowrap ${
+                f === form ? "border-ink bg-ink text-bg" : untaught.includes(f) ? "border-dashed border-line text-muted" : "border-line bg-card text-ink-2"
+              }`}
             >
               {FORM_LABEL[f].replace(/（.*）/, "")}
             </button>
@@ -145,6 +146,8 @@ export function VerbTable({ verbs, initialForm, initialGroup }: { verbs: Verb[];
 
       <RuleSummary
         form={form}
+        order={order}
+        untaught={untaught}
         onPick={(f) => {
           setForm(f);
           window.scrollTo({ top: 0, behavior: "smooth" });

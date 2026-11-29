@@ -1,6 +1,8 @@
 import { BackLink } from "@/components/BackLink";
 import { FORMS, type VerbForm } from "@/lib/conjugate";
-import { getVerbs } from "@/lib/data";
+import { getVerbs, today } from "@/lib/data";
+import { EXAMS } from "@/lib/config";
+import { formOrder } from "@/lib/formOrder";
 import { GROUPS, type Group } from "./groups";
 import { VerbTable } from "./VerbTable";
 
@@ -16,7 +18,7 @@ export default async function VerbTablePage({ searchParams }: { searchParams: Pr
     <>
       <BackLink href="/ja">日文</BackLink>
       <h1 className="mt-1 mb-2 text-[28px] leading-[34px] font-bold">動詞變化表</h1>
-      <VerbTable verbs={verbs} initialForm={form} initialGroup={group} />
+      <VerbTable verbs={verbs} initialForm={form} initialGroup={group} {...formOrder(EXAMS, today())} />
     </>
   );
 }

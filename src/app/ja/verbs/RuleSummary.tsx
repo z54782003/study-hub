@@ -1,4 +1,4 @@
-import { FORMS, FORM_LABEL, conjugate, groupRule, type VerbForm } from "@/lib/conjugate";
+import { FORM_LABEL, conjugate, groupRule, type VerbForm } from "@/lib/conjugate";
 import type { Group } from "./groups";
 
 // 總整理的例字：G1 書く、G2 食べる、G3 する・来る
@@ -30,12 +30,12 @@ const examples = (g: Group, f: VerbForm) =>
  * 動詞變化表最上面的「全部的形怎麼變」：每個形一列、G1／G2／G3 各一格（例字＋規則），
  * 點一列就切到那個形。規則文字和例字都從 conjugate.ts 來，改規則這裡會跟著變。
  */
-export function RuleSummary({ form, onPick }: { form: VerbForm; onPick: (f: VerbForm) => void }) {
+export function RuleSummary({ form, order, untaught, onPick }: { form: VerbForm; order: VerbForm[]; untaught: VerbForm[]; onPick: (f: VerbForm) => void }) {
   return (
     <details className="card mb-3 overflow-hidden">
       <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-4 text-[15px] font-bold">
-        全部的形怎麼變（總整理）
-        <span className="ml-auto text-xs font-medium text-muted">點一列切換</span>
+        總整理
+        <span className="ml-auto text-xs font-medium text-muted">照教過的順序・點一列切換</span>
       </summary>
       <div className="border-t border-line">
         <div className="grid grid-cols-[3.6rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 bg-card-2 px-3 py-1.5 text-[11px] font-bold text-muted" lang="ja">
@@ -48,7 +48,7 @@ export function RuleSummary({ form, onPick }: { form: VerbForm; onPick: (f: Verb
           ))}
         </div>
         <ul className="divide-y divide-line">
-          {FORMS.filter((f) => f !== "尊敬").map((f) => {
+          {order.filter((f) => f !== "尊敬").map((f) => {
             const grouped = groupRule(f, "G1").length && groupRule(f, "G1").join() !== groupRule(f, "G2").join();
             return (
               <li key={f}>
@@ -56,9 +56,12 @@ export function RuleSummary({ form, onPick }: { form: VerbForm; onPick: (f: Verb
                   type="button"
                   onClick={() => onPick(f)}
                   aria-current={f === form ? "true" : undefined}
-                  className={`grid w-full grid-cols-[3.6rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 px-3 py-2 text-left ${f === form ? "bg-accent-soft" : ""}`}
+                  className={`grid w-full grid-cols-[3.6rem_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 px-3 py-2 text-left ${f === form ? "bg-accent-soft" : ""} ${untaught.includes(f) ? "opacity-60" : ""}`}
                 >
-                  <span className="text-[13px] font-bold">{FORM_LABEL[f].replace(/（.*）/, "")}</span>
+                  <span className="text-[13px] font-bold">
+                    {FORM_LABEL[f].replace(/（.*）/, "")}
+                    {untaught.includes(f) && <span className="mt-0.5 block text-[10px] font-semibold text-muted">還沒教</span>}
+                  </span>
                   {(["G1", "G2", "G3"] as const).map((g) => (
                     <span key={g} className="min-w-0" lang="ja">
                       <span className="block text-[13px] font-semibold">{examples(g, f)}</span>
