@@ -88,7 +88,11 @@ export function VerbTable({ verbs, initialForm, initialGroup, order, untaught }:
     return c ? [{ v, c }] : [];
   });
   const byGroup = Object.fromEntries(GROUPS.map((g) => [g, rows.filter((r) => GROUP_OF[r.v.cls] === g)])) as Record<Group, Row[]>;
-  const parts = partsOf(group, byGroup[group], form).filter((p) => p.rows.length);
+  // 尊敬動詞是一個一個背的特別字，不分 G1／G2／G3
+  const honor = form === "尊敬";
+  const parts = (
+    honor ? [{ id: "honor", title: "特別尊敬動詞（一個一個背）", rows, special: false } as Part] : partsOf(group, byGroup[group], form)
+  ).filter((p) => p.rows.length);
   const formName = FORM_LABEL[form].replace(/（.*）/, "");
 
   return (
@@ -110,6 +114,7 @@ export function VerbTable({ verbs, initialForm, initialGroup, order, untaught }:
             </button>
           ))}
         </div>
+        {!honor && (
         <div role="group" aria-label="動詞分組" className="grid grid-cols-3 gap-1 rounded-[14px] bg-card-2 p-1">
           {GROUPS.map((g) => (
             <button
@@ -128,6 +133,7 @@ export function VerbTable({ verbs, initialForm, initialGroup, order, untaught }:
             </button>
           ))}
         </div>
+        )}
         {parts.length > 2 && (
           <nav aria-label="跳到" className="-mx-4 flex gap-1 overflow-x-auto px-4" lang="ja">
             {parts.map((p) => (
@@ -174,16 +180,18 @@ export function VerbTable({ verbs, initialForm, initialGroup, order, untaught }:
           </p>
         </div>
         <div className="label border-t border-line pt-2">
-          怎麼變・{group}
+          {honor ? "怎麼變" : `怎麼變・${group}`}
         </div>
         <ul lang="ja">
-          {groupRule(form, group).map((r) => (
+          {(honor ? groupRule(form, "G1") : groupRule(form, group)).map((r) => (
             <li key={r}>{r}</li>
           ))}
         </ul>
+        {!honor && (
         <p className="mt-1.5 text-xs text-muted">
           標 <span className="rounded bg-due px-1 text-[10px] font-semibold text-card">特殊</span> 的要特別記：長得像別組的動詞，以及這個形的例外。
         </p>
+        )}
       </section>
 
       {rows.length === 0 && <p className="text-muted">單字庫裡沒有這個形的動詞</p>}
@@ -232,8 +240,8 @@ export function VerbTable({ verbs, initialForm, initialGroup, order, untaught }:
       </div>
 
       <div className="fixed inset-x-0 bottom-[calc(49px+env(safe-area-inset-bottom)+12px)] mx-auto max-w-xl px-4 md:max-w-[760px]">
-        <Link href={`/review/questions?${new URLSearchParams({ forms: form, groups: group })}`} className="btn-primary">
-          練習 {group} 的{formName}
+        <Link href={`/review/questions?${new URLSearchParams(honor ? { forms: form } : { forms: form, groups: group })}`} className="btn-primary">
+          {honor ? `練習${formName}` : `練習 ${group} 的${formName}`}
         </Link>
       </div>
     </>
