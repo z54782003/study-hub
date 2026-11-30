@@ -204,12 +204,37 @@ const KANA = "\\u3040-\\u309f\\u30a0-\\u30ffー";
 const RUBY = new RegExp(`([${KANJI}]+)[（(]([${KANA}・\\s]+)[）)]`, "y");
 
 /**
+ * 拿掉不是接在漢字後面的括號（舞台指示、補充說明），括號裡可以再有「漢字（かな）」：
+ * （先輩（せんぱい）が先（さき）に帰（かえ）るとき）お疲れ様でした → お疲れ様でした
+ */
+export function stripAsides(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if ((c === "（" || c === "(") && !new RegExp(`[${KANJI}]`).test(text[i - 1] ?? "")) {
+      let depth = 0;
+      let j = i;
+      for (; j < text.length; j++) {
+        if (text[j] === "（" || text[j] === "(") depth++;
+        else if ((text[j] === "）" || text[j] === ")") && --depth === 0) break;
+      }
+      if (j < text.length) {
+        i = j;
+        continue;
+      }
+    }
+    out += c;
+  }
+  return out;
+}
+
+/**
  * 例句拆段：「漢字（かな）」→ ruby；假名；沒標讀音的漢字／數字／英文 → other（比對時當萬用字元）；標點。
  * 先套用 fixPrefixReading（ご飯（ごはん）），拿掉不是接在漢字後面的括號（「（ノックして）」這種舞台指示）。
  * 沒標讀音的漢字如果在讀音表裡（今日），用表上的讀音。
  */
 export function parseSentence(raw: string): Seg[] {
-  const text = fixPrefixReading(raw).replace(new RegExp(`(^|[^${KANJI}])[（(][^）)]*[）)]`, "g"), "$1");
+  const text = stripAsides(fixPrefixReading(raw));
   const segs: Seg[] = [];
   let i = 0;
   const push = (s: Seg) => {
@@ -268,7 +293,8 @@ export function sentenceInput(segs: Seg[], override: Set<number> = new Set()): s
   );
 }
 
-type Tok = { seg: number; mora: string | null; zeroOk?: true }; // mora null＝萬用字元；zeroOk＝可以一拍都不吃
+// mora null＝萬用字元；empty＝可以一拍都不吃（數字：讀音常寫在後面的振假名裡，10日（とおか）、2人（ふたり））
+type Tok = { seg: number; mora: string | null; empty?: boolean };
 
 /**
  * 我的讀音和引擎的讀音逐拍對齊（動態規劃，萬用字元可以吃掉一拍以上），
@@ -286,25 +312,25 @@ const IU = /(と|どう|こう|そう|ああ)いう/g;
 
 function alignSegments(segs: Seg[], engine: EnginePhrase[], iuAsYuu: boolean): Set<number> {
   const exp: Tok[] = [];
-  const raw: { seg: number; moras: string[] | null }[] = [];
-  segs.forEach((s, i) => {
-    if (s.kind === "kana") raw.push({ seg: i, moras: splitMoras(toKata(iuAsYuu ? s.text.replace(IU, "$1ゆう") : s.text)) });
-    else if (s.kind === "ruby") raw.push({ seg: i, moras: splitMoras(toKata(s.reading)) });
-    else if (s.kind === "other") raw.push({ seg: i, moras: null });
-  });
-  // 數字、英文後面緊接的振假名常把它們一起標進去（1人（ひとり）、4人分（よにんぶん）、X線（えっくすせん））：這種萬用字元可以一拍都不吃。
+  const raw: { seg: number; moras: string[] | null; empty?: boolean }[] = [];
+  // 數字、英文後面緊接的振假名常把它們一起標進去（10日（とおか）、1人（ひとり）、4人分（よにんぶん）、X線（えっくすせん））：這種萬用字元可以一拍都不吃。
   // 只限讀音明顯比漢字長的（拍數 ≥ 字數×2＋1）；「3時（じ）」「1日（にち）」的讀音沒包含數字，數字還是要念到
-  const zeroOk = (i: number) => {
+  const silentBeforeRuby = (i: number) => {
     const s = segs[i];
     const next = segs[i + 1];
     return s.kind === "other" && !s.unknownKanji && next?.kind === "ruby" && splitMoras(toKata(next.reading)).length >= [...next.base].length * 2 + 1;
   };
+  segs.forEach((s, i) => {
+    if (s.kind === "kana") raw.push({ seg: i, moras: splitMoras(toKata(iuAsYuu ? s.text.replace(IU, "$1ゆう") : s.text)) });
+    else if (s.kind === "ruby") raw.push({ seg: i, moras: splitMoras(toKata(s.reading)) });
+    else if (s.kind === "other") raw.push({ seg: i, moras: null, empty: silentBeforeRuby(i) });
+  });
   // 長音要跨段落一起轉（先生（せんせい）い → 不會；但「ちょう」跨段時要看前一拍）
   const flat = canonMoras(raw.flatMap((r) => r.moras ?? ["＊"]));
   let k = 0;
   for (const r of raw) {
     if (r.moras === null) {
-      exp.push(zeroOk(r.seg) ? { seg: r.seg, mora: null, zeroOk: true } : { seg: r.seg, mora: null });
+      exp.push({ seg: r.seg, mora: null, empty: r.empty });
       k++;
     } else for (let j = 0; j < r.moras.length; j++) exp.push({ seg: r.seg, mora: flat[k++] });
   }
@@ -331,7 +357,7 @@ function alignSegments(segs: Seg[], engine: EnginePhrase[], iuAsYuu: boolean): S
         else relax(i + 1, j + 1, cur + (moraEq(e.mora, got[j]) ? 0 : 1), moraEq(e.mora, got[j]) ? "m" : "s");
       }
       if (i > 0 && j < m && exp[i - 1].mora === null && (how[i][j] === "w" || how[i][j] === "W")) relax(i, j + 1, cur, "W"); // 萬用字元繼續吃
-      if (i < n && exp[i].zeroOk) relax(i + 1, j, cur, "z"); // 讀音已經包含這個數字
+      if (i < n && exp[i].empty) relax(i + 1, j, cur, "z"); // 數字的讀音在後面的振假名裡
       if (i < n) relax(i + 1, j, cur + 1, "d");
       if (j < m) relax(i, j + 1, cur + 1, "i");
     }

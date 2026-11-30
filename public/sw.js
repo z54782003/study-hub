@@ -1,5 +1,5 @@
 // Study Hub 離線支援：看過的頁面沒網路時還能打開（唯讀）。作答、打勾仍然要連線。
-const VERSION = "v1";
+const VERSION = "v2";
 const PAGES = `pages-${VERSION}`;
 const STATIC = `static-${VERSION}`;
 
@@ -54,8 +54,16 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       } catch (e) {
-        const hit = (await cache.match(req)) ?? (await cache.match(req, { ignoreSearch: true }));
+        // 只拿「同一個網址」的舊內容。換頁的 RSC 資料（?form=て 之類）絕對不能用別的參數頂替，
+        // 不然畫面會停在原本的內容、看起來像點了沒反應（2026-11-29 動詞變化表）。
+        // 抓不到就丟錯，Next 會改成整頁重新載入。
+        const hit = await cache.match(req);
         if (hit) return hit;
+        // 整頁打開（不是換頁資料）且完全沒網路：退而求其次用同一頁其他參數的版本
+        if (req.mode === "navigate" && !req.headers.has("rsc")) {
+          const near = await cache.match(req, { ignoreSearch: true });
+          if (near) return near;
+        }
         throw e;
       }
     }),

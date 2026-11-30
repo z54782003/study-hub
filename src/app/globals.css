@@ -28,7 +28,7 @@
   --shadow-card: 0 1px 2px rgba(17, 18, 24, 0.05), 0 4px 12px rgba(17, 18, 24, 0.05);
   --shadow-sheet: 0 -8px 28px rgba(17, 18, 24, 0.14);
   --shadow-cta: 0 6px 18px rgba(53, 80, 160, 0.28);
-  --font-zh: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Hiragino Sans", sans-serif;
+  --font-zh: var(--font-noto-tc), -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Hiragino Sans", sans-serif;
   --font-ja: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", -apple-system, sans-serif;
   --font-read: "Iowan Old Style", Charter, Georgia, serif;
 }

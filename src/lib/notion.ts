@@ -101,6 +101,20 @@ export function relationIds(p: Page, name: string): string[] {
   return v?.type === "relation" ? v.relation.map((r) => r.id) : [];
 }
 
+/** 公式或彙總（rollup）算出來的數字；不是數字就 null */
+export function computedNum(p: Page, name: string): number | null {
+  const v = prop(p, name);
+  if (v?.type === "formula" && v.formula.type === "number") return v.formula.number;
+  if (v?.type === "rollup" && v.rollup.type === "number") return v.rollup.number;
+  return null;
+}
+
+/** 公式算出來的文字 */
+export function formulaText(p: Page, name: string): string {
+  const v = prop(p, name);
+  return v?.type === "formula" && v.formula.type === "string" ? (v.formula.string ?? "") : "";
+}
+
 export function checkbox(p: Page, name: string): boolean {
   const v = prop(p, name);
   return v?.type === "checkbox" ? v.checkbox : false;
@@ -114,6 +128,8 @@ export const w = {
   number: (n: number) => ({ number: n }),
   checkbox: (b: boolean) => ({ checkbox: b }),
   title: (s: string) => ({ title: [{ text: { content: s } }] }),
+  text: (s: string) => ({ rich_text: s ? [{ text: { content: s } }] : [] }),
+  relation: (ids: string[]) => ({ relation: ids.map((id) => ({ id })) }),
 };
 
 export async function updatePage(id: string, properties: Record<string, unknown>) {

@@ -31,7 +31,7 @@ export const FORM_RULE: Record<VerbForm, string> = {
   可能: "G1：う段→え段＋る（書ける）／G2：去る＋られる／G3：できる・こられる",
   意向: "G1：う段→お段＋う（書こう）／G2：去る＋よう／G3：しよう・こよう",
   條件: "G1：う段→え段＋ば（書けば）／G2：去る＋れば／G3：すれば・くれば",
-  受身: "G1：う段→あ段＋れる（う→わ：言われる）／G2：去る＋られる／G3：される・こられる",
+  受身: "G1：ない形去ない＋れる（読まない→読まれる、言わない→言われる）／G2：ない形去ない＋られる（見ない→見られる）／G3：される・こられる",
   命令: "G1：う段→え段（書け）／G2：去る＋ろ／G3：しろ・こい",
   禁止: "辭書形＋な（書くな・食べるな・するな・くるな）",
   尊敬: "特別尊敬動詞：いらっしゃる・召し上がる・おっしゃる・ご覧になる・なさる・くださる…",
@@ -46,7 +46,7 @@ export const FORM_MEANING: Record<VerbForm, { meaning: string; uses: string[]; e
   可能: { meaning: "「能～、會～」能力或可能", uses: ["對象常用「が」：漢字が読める", "〜ようになる：變得會～"], example: ["ひらがなが書ける。", "會寫平假名。"] },
   意向: { meaning: "「～吧」常體的邀約，或說自己的打算", uses: ["〜ようと思う：打算～", "〜ようとする：正要～／試著～"], example: ["一緒に帰ろう。", "一起回去吧。"] },
   條件: { meaning: "「如果～的話」（〜ば）", uses: ["〜ばいい：～就好", "〜ば〜ほど：越～越～"], example: ["急げば間に合う。", "快一點的話來得及。"] },
-  受身: { meaning: "被動「被～」；也可以當尊敬語用", uses: ["AはBに〜られる：A 被 B ～", "困擾的被動：雨に降られた（被雨淋）"], example: ["先生に褒められた。", "被老師稱讚了。"] },
+  受身: { meaning: "被動「被～」；7課先當尊敬語學：帰られます＝お帰りになります（禮貌程度一樣）", uses: ["尊敬語：よく本を読まれますか／どちらへ行かれたんですか", "する→される：勉強されていますか", "AはBに〜られる：A 被 B ～", "困擾的被動：雨に降られた（被雨淋）"], example: ["先生に褒められた。", "被老師稱讚了。"] },
   命令: { meaning: "強烈的命令「給我～！」，很不禮貌", uses: ["多見於標語、運動比賽加油、男性間的口語", "平常請別人做事用〜てください"], example: ["早く起きろ！", "快給我起來！"] },
   禁止: { meaning: "強烈的禁止「不准～！」（辭書形＋な）", uses: ["多見於標誌、警告", "客氣的說法是〜ないでください"], example: ["ここで泳ぐな。", "不准在這裡游泳。"] },
   尊敬: { meaning: "尊敬語：抬高對方的動作，對客人、上司、老師用", uses: ["只換動詞本身：行く・来る・いる→いらっしゃる", "一般動詞：お＋ます形＋になる"], example: ["先生がいらっしゃいました。", "老師來了。"] },
@@ -79,7 +79,42 @@ export type Verb = {
 };
 
 // 可能動詞不再變這幾個形（「見られられる」不自然）
-const NOT_FOR_POTENTIAL = new Set<string>(["可能", "受身", "意向", "命令"]);
+const NOT_FOR_POTENTIAL = new Set<string>(["可能", "受身", "意向", "命令", "禁止"]);
+
+// ── 沒有這個形的動詞（2026-11-29 全部 497 個動詞掃過一遍）──────────────
+const NONVOLITIONAL: VerbForm[] = ["可能", "意向", "命令", "禁止"];
+const NO_FORMS: [dicts: string[], forms: VerbForm[]][] = [
+  // 本身就是可能的意思：できる＝する的可能形；分かれる／見えられる是錯的
+  [["できる", "分かる", "わかる", "見える", "聞こえる", "要る"], ["可能", "受身", "意向", "命令", "禁止"]],
+  // ある：あれる、あられる不存在；あろう、あれ是文言
+  [["ある"], ["可能", "受身", "意向", "命令", "禁止"]],
+  // 不是自己能控制的（自然現象、狀態變化）：咲ける、降ろう、晴れろ 不用
+  [
+    [
+      "なくなる", "亡くなる", "かかる", "たまる", "やむ", "乾く", "渇く", "咲く", "困る", "始まる", "止まる", "閉まる", "決まる",
+      "治る", "減る", "降る", "鳴る", "空く", "見つかる", "違う", "間に合う", "役に立つ", "風邪をひく", "冷える", "切れる", "割れる",
+      "倒れる", "増える", "壊れる", "売れる", "汚れる", "溶ける", "焦げる", "燃える", "生まれる", "疲れる", "破れる", "折れる",
+      "晴れる", "取れる", "ぬれる", "モテる", "もてる", "増加する", "沸騰する", "流行する", "故障する", "夏バテする", "怪我をする",
+    ],
+    NONVOLITIONAL,
+  ],
+  [["似る", "足りる"], ["可能", "受身", "意向", "命令", "禁止"]],
+  // 尊敬語：いらっしゃれる、おっしゃられる 不存在；ご覧になる的命令是「ご覧なさい」
+  [["いらっしゃる", "おっしゃる", "くださる", "なさる", "召し上がる"], ["可能", "受身", "意向", "禁止"]],
+  [["ご覧になる"], ["可能", "受身", "意向", "命令", "禁止"]],
+  // 謙讓語：自己的動作，不會被動、不會命令自己（いただける 是常用的，留著）
+  [["いただく"], ["受身", "命令", "禁止"]],
+  [["いたす", "申す", "参る", "存じる", "拝見する"], ["可能", "受身", "命令", "禁止"]],
+  // くれる：くれられる 不存在
+  [["くれる"], ["可能", "受身"]],
+];
+const NO_FORM = new Map<string, Set<VerbForm>>();
+for (const [dicts, forms] of NO_FORMS) for (const d of dicts) NO_FORM.set(d, new Set([...(NO_FORM.get(d) ?? []), ...forms]));
+
+/** 這個動詞沒有這個形（可能動詞、無意志動詞、敬語…） */
+export function hasNoForm(v: Pick<Verb, "dict" | "potential">, form: VerbForm): boolean {
+  return (!!v.potential && NOT_FOR_POTENTIAL.has(form)) || !!NO_FORM.get(v.dict)?.has(form);
+}
 
 // ── 從單字庫的寫法取出辭書形 ─────────────────────────────
 
@@ -121,10 +156,11 @@ export function parseVerb(word: string, reading: string, cls: VerbClass): { dict
   const wInRaw = inner(word.match(BRACKET));
   const wIn = wInRaw && /[うくぐすつぬぶむる]$/.test(wInRaw) ? wInRaw : null;
   const rIn = inner(reading.match(BRACKET));
-  let w = (wIn ?? lastPart(word.replace(BRACKET, ""))).trim();
-  let r = lastPart(reading.replace(BRACKET, ""));
+  // 「あいさつ・する」「お祝い・する」：單字庫用「・」隔開名詞和する，變化時拿掉
+  let w = (wIn ?? lastPart(word.replace(BRACKET, ""))).replace(/・/g, "").trim();
+  let r = lastPart(reading.replace(BRACKET, "")).replace(/・/g, "");
   // 讀音括號裡是平假名辭書形（よみます［よむ］）就直接用；是漢字（よみます（読む））就從ます形推
-  if (rIn && isKana(rIn)) r = rIn;
+  if (rIn && isKana(rIn)) r = rIn.replace(/・/g, "");
   w = toDict(w, cls);
   r = toDict(r, cls);
   if (!w || !r || !isKana(r)) return null;
@@ -173,6 +209,8 @@ function conjugateKana(r: string, cls: VerbClass, form: Exclude<VerbForm, "尊�
     return s + t[form];
   }
   if (cls === "一段") {
+    // くれる 的命令形是「くれ」（不是くれろ）
+    if (r === "くれる" && form === "命令") return "くれ";
     const s = r.replace(/る$/, "");
     const t: Record<typeof form, string> = {
       ます: "ます", ない: "ない", て: "て", た: "た", 可能: "られる", 意向: "よう",
@@ -232,7 +270,7 @@ export type Conjugated = { word: string; reading: string };
 
 /** 某個動詞的某一形；沒有（例如沒有特別尊敬形）回傳 null */
 export function conjugate(v: Pick<Verb, "dict" | "reading" | "cls" | "potential">, form: VerbForm): Conjugated | null {
-  if (v.potential && NOT_FOR_POTENTIAL.has(form)) return null;
+  if (hasNoForm(v, form)) return null;
   if (form === "尊敬") return HONORIFIC[v.reading] ?? null;
   const r = conjugateKana(v.reading, v.cls, form);
   if (!r) return null;
@@ -259,8 +297,8 @@ export function checkConjugation(answer: string, right: Conjugated): boolean {
 }
 
 /** 哪些形適用這類動詞（尊敬只限特別形） */
-export function formsFor(v: Pick<Verb, "reading">, forms: readonly VerbForm[]): VerbForm[] {
-  return forms.filter((f) => f !== "尊敬" || Boolean(HONORIFIC[v.reading]));
+export function formsFor(v: Pick<Verb, "dict" | "reading" | "potential">, forms: readonly VerbForm[]): VerbForm[] {
+  return forms.filter((f) => !hasNoForm(v, f) && (f !== "尊敬" || Boolean(HONORIFIC[v.reading])));
 }
 
 // ── 分類提示：哪些動詞要特別記 ────────────────────────────

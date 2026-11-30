@@ -92,6 +92,13 @@ describe("sentences", () => {
     const odd = parseSentence("社長（しゃちょう）が3時（じ）に来ます。");
     expect(odd.find((s) => s.kind === "other" && s.unknownKanji)).toMatchObject({ text: "来" });
   });
+  it("drops nested asides whole, keeping ruby outside them", () => {
+    expect(sentenceInput(parseSentence("（先輩（せんぱい）が先（さき）に帰（かえ）るとき）お疲（つか）れ様（さま）でした。"))).toBe("お疲れ様でした。");
+    expect(sentenceInput(parseSentence("持（も）ちます→持（も）つ（辞書（じしょ）形（かたち））。"))).toBe("持ちます→持つ。");
+    expect(sentenceInput(parseSentence("塩（しお）ラーメンはソルシー（塩味（しおあじ））です。"))).toBe("塩ラーメンはソルシーです。");
+    // 沒有配對的括號照原樣留著
+    expect(sentenceInput(parseSentence("それは（たぶん"))).toBe("それは（たぶん");
+  });
   it("fills unannotated table words but not ambiguous ones", () => {
     const segs = parseSentence("今日は明日の話です。");
     expect(segs[0]).toMatchObject({ kind: "ruby", base: "今日", reading: "きょう", from: "讀音表" });
@@ -112,6 +119,15 @@ describe("sentences", () => {
     const done = finishSentence(segs, plan, eng("アシタ'ワ/ヤスミダ'ト/キ'イテ/ウレ'シクナリマシタ"));
     expect(done).toMatchObject({ verdict: "已用我的資料覆蓋" });
     expect(done.note).toContain("明日（あした）");
+  });
+  it("lets a number be read inside the furigana after it (10日（とおか）) instead of blaming 月", () => {
+    const segs = parseSentence("4月（がつ）10日（とおか）はお花見（はなみ）です。");
+    const engine = eng("シ'ガツ/トオカ'ワ/オハナミデ'ス");
+    expect(misalignedSegments(segs, engine).size).toBe(0);
+    expect(planSentence(segs, engine).verdict).toBe("一致");
+    expect(misalignedSegments(parseSentence("娘（むすめ）が2人（ふたり）います。"), eng("ムスメ'ガ/フタリ'/イマ'ス")).size).toBe(0);
+    // 數字照樣可以吃拍：3時（じ）→ サンジ
+    expect(misalignedSegments(parseSentence("3時（じ）に来（き）ます"), eng("サ'ンジニ/キマ'ス")).size).toBe(0);
   });
   it("flags kana that still do not match", () => {
     const segs = parseSentence("辞書（じしょ）は棚（たな）の上（うえ）にあります。");

@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { gradeChoice, parseChoices } from "@/lib/grading";
+import { blankAnswers, gradeChoice, parseChoices } from "@/lib/grading";
 import { sourceLabel, sourceQuery } from "@/lib/reviewSource";
-import { Speak } from "@/components/Speak";
-import { Ruby } from "@/components/Ruby";
+import { playVoice, preloadAudio, Speak, vocabAudioRefs } from "@/components/Speak";
+import { checkListen, listenQuestion } from "@/lib/listen";
+import { ExplanationText, Ruby } from "@/components/Ruby";
+import { hasReadings, normalizeReadings } from "@/lib/furigana";
 import { UsageNote } from "@/components/UsageNote";
 import { masuRuby, parseUsage, splitMasu } from "@/lib/usage";
 import { speakableJa } from "@/lib/speech";
@@ -56,6 +58,11 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
   const [sync, setSync] = useState<Sync>({ pending: 0, failed: [] });
   const [journal, setJournal] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const startedAt = useRef(Date.now());
+
+  // 這題和下一題單字的發音檔先在背景下載（答完看解說時點喇叭就能馬上播）
+  useEffect(() => {
+    for (const it of items?.slice(index, index + 2) ?? []) if (it.kind === "vocab") preloadAudio(vocabAudioRefs(it));
+  }, [items, index]);
 
   const saveKey = `review-progress:${query}`;
   const [restart, setRestart] = useState(0);
@@ -266,6 +273,8 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
         <VerbCard key={item.id} item={item} onDone={next} />
       ) : item.kind === "kanji" && kanjiSteps.length > 0 ? (
         <KanjiChoiceCard key={item.id} item={item} steps={kanjiSteps} onDone={next} />
+      ) : source.src === "vocab" && source.qmode === "listen" && item.kind === "vocab" ? (
+        <ListenCard key={item.id} item={item} index={index} onDone={next} onSkip={skip} />
       ) : (
         <RecallCard key={item.id} item={item} asChoice={source.src === "vocab" && source.qmode !== "fill"} pool={items.filter((i): i is RecallItem => i.kind === "vocab" || i.kind === "n3")} onDone={next} onSkip={skip} />
       )}
@@ -299,6 +308,25 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
     } else void grade(`${o.key} ${o.text}`, key);
   };
 
+  // 多個空格共用一組選項（本を（①）…消しゴムを（②）… a 貸します b 借ります）：每格各選一個，全選完才批改
+  const blanks = choices?.blanks ?? [];
+  const blankKey = choices && blanks.length ? blankAnswers(blanks, choices.options, item.answer) : null;
+  const [blankPicks, setBlankPicks] = useState<Record<string, string>>({});
+  const pickBlank = (b: string, key: string) => {
+    const next = { ...blankPicks, [b]: key };
+    setBlankPicks(next);
+    if (!blanks.every((x) => next[x])) return;
+    const text = blanks
+      .map((x) => {
+        const o = choices!.options.find((y) => y.key === next[x])!;
+        return `${x} ${o.key} ${o.text}`;
+      })
+      .join("　");
+    setDraft(text);
+    if (blankKey) setResult({ correct: blanks.every((x) => next[x] === blankKey[x]), method: "自動比對", feedback: "", suggestion: "" });
+    else void grade(text);
+  };
+
   const grade = async (answer = draft, choice?: string) => {
     setGrading(true);
     try {
@@ -327,8 +355,8 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
       feedback: result?.feedback || undefined,
     });
 
-  // 自動比對判對（寫的和正解一樣）：0.6 秒後自動下一題，不用再按
-  const autoNext = result?.method === "自動比對" && result.correct === true && !choices && override === null;
+  // 自動比對判對（寫的和正解一樣）：0.6 秒後自動下一題，不用再按；有解析的題目要留時間看，等按「下一題」
+  const autoNext = result?.method === "自動比對" && result.correct === true && !choices && override === null && !item.explanation;
   const finishRef = useRef(finish);
   finishRef.current = finish;
   useEffect(() => {
@@ -352,7 +380,40 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
           {choices ? choices.stem : item.prompt}
         </p>
         {choices?.hint && <p className="mt-1 text-sm text-muted" lang="ja">（{choices.hint}）</p>}
-        {choices && (
+        {choices && blanks.length > 0 && (
+          <div className="mt-4 space-y-3">
+            {blanks.map((b) => (
+              <div key={b} className="flex items-center gap-3">
+                <span className="w-6 text-lg text-muted">{b}</span>
+                <div className="grid flex-1 grid-cols-2 gap-2">
+                  {choices.options.map((o) => {
+                    const chosen = blankPicks[b] === o.key;
+                    const isCorrect = result && blankKey?.[b] === o.key;
+                    const isWrongPick = result && chosen && !isCorrect;
+                    return (
+                      <button
+                        key={o.key}
+                        type="button"
+                        disabled={Boolean(result) || grading}
+                        onClick={() => pickBlank(b, o.key)}
+                        className={`flex items-center gap-1.5 rounded-2xl border-2 px-3 py-3 text-left text-base ${
+                          isCorrect ? "border-ok bg-ok-soft" : isWrongPick ? "border-bad bg-bad-soft" : chosen ? "border-accent" : "border-line"
+                        }`}
+                        lang="ja"
+                      >
+                        <span className="text-muted">{o.key}</span>
+                        <span className="flex-1 whitespace-nowrap">{o.text}</span>
+                        {isCorrect && <span className="text-ok">✓</span>}
+                        {isWrongPick && <span className="text-bad">✗</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {choices && blanks.length === 0 && (
           <div className="mt-4 grid gap-2">
             {choices.options.map((o) => {
               const isCorrect = result && correctKeys?.includes(o.key);
@@ -395,13 +456,16 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
       {result && (
         <section className="card mt-3 space-y-2 rounded-[20px] px-[18px] py-4">
           <div className="label">正確答案</div>
-          <p className="text-lg leading-relaxed font-bold" lang="ja">
-            {item.answer}
+          {/* 「漢字（かな）」顯示成漢字上方的小字讀音 */}
+          <p className={`text-lg font-bold ${hasReadings(normalizeReadings(item.answer)) ? "leading-[2.2]" : "leading-relaxed"}`} lang="ja">
+            <Ruby text={normalizeReadings(item.answer)} />
           </p>
           {item.explanation && (
             <>
               <div className="label pt-1">解析</div>
-              <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-ink-2">{item.explanation}</p>
+              <p className={`text-[15px] whitespace-pre-wrap text-ink-2 ${hasReadings(item.explanation) ? "pt-1.5 leading-[2.3]" : "leading-relaxed"}`}>
+                <ExplanationText text={item.explanation} />
+              </p>
             </>
           )}
         </section>
@@ -414,7 +478,8 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
         />
       )}
 
-      <div className="sticky bottom-24 mt-4">
+      {/* 答完後按鈕排在解析下面，不再浮在上面蓋住內容 */}
+      <div className={`mt-4 ${result ? "" : "sticky bottom-24"}`}>
         {!result && choices ? (
           <button type="button" onClick={giveUp} className="w-full rounded-2xl border border-line py-4 font-semibold text-muted">
             {grading ? "批改中…" : "不會"}
@@ -456,6 +521,122 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
           </button>
         )}
         {result && finalCorrect === null && <AiFailed error={result.error} onSkip={onSkip} />}
+      </div>
+    </>
+  );
+}
+
+// ── 聽寫：聽發音檔寫假名（單字／例句填空輪流）→ 直接比對 → 結果寫回單字庫 ─────
+
+function ListenCard({ item, index, onDone, onSkip }: { item: VocabItem; index: number; onDone: (p: Pending) => void; onSkip: () => void }) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const q = useMemo(() => listenQuestion(item, index), [item.id]);
+  const [draft, setDraft] = useState("");
+  const [result, setResult] = useState<GradeResult | null>(null);
+  const [override, setOverride] = useState<boolean | null>(null);
+  const play = (rate = 1, fallback = true) => q && playVoice(q.audio, q.say, rate, fallback);
+  // 一出題就播一次（瀏覽器擋自動播放就等使用者按）
+  useEffect(() => {
+    preloadAudio([q?.audio]);
+    play(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id]);
+
+  if (!q)
+    return (
+      <article className="card mt-2 rounded-3xl p-5 text-center">
+        <p className="text-muted">這個字的發音檔失效了，沒辦法出聽寫。</p>
+        <button type="button" onClick={onSkip} className="mt-4 w-full rounded-2xl border border-line py-3 font-semibold text-muted">
+          跳過
+        </button>
+      </article>
+    );
+
+  const submit = () => draft.trim() && setResult({ correct: checkListen(q, draft), method: "自動比對", feedback: "", suggestion: q.answer });
+  const giveUp = () => setResult({ correct: false, method: "自評", feedback: "", suggestion: q.answer });
+  const finalCorrect = override ?? result?.correct ?? null;
+  const finish = (correct: boolean) =>
+    onDone({
+      item,
+      correct,
+      answer: draft.trim() || undefined,
+      method: override !== null ? "自評" : (result?.method ?? "自動比對"),
+      feedback: q.type === "word" ? "聽寫：單字" : "聽寫：例句填空",
+    });
+  const ex = q.type === "blank" ? item.examples.find((e) => e.audio === q.audio) : undefined;
+
+  return (
+    <>
+      <article className="card mt-2 flex-1 rounded-3xl p-5">
+        <p className="text-center text-sm text-muted">{q.type === "word" ? "聽單字，寫出假名" : "聽例句，填入空格的假名"}</p>
+        <div className="mt-4 flex justify-center gap-3">
+          <button type="button" onClick={() => play()} className="btn-primary flex items-center gap-2 px-6" aria-label="播放">
+            <Icon name="speaker" stroke={2} />
+            播放
+          </button>
+          <button type="button" onClick={() => play(0.7)} className="rounded-2xl border border-line px-5 font-semibold text-muted">
+            慢速
+          </button>
+        </div>
+        {q.type === "blank" &&
+          (result && ex ? (
+            <p className="mt-6 text-xl leading-[2.2]" lang="ja">
+              <Ruby text={ex.ja} word={item.word} />
+            </p>
+          ) : (
+            <p className="mt-6 text-xl leading-[2.2]" lang="ja">
+              <Ruby text={q.before.map((p) => (p.rt ? `${p.text}（${p.rt}）` : p.text)).join("")} />
+              <span className="mx-1 inline-block min-w-[4em] border-b-2 border-accent text-center text-accent">（　）</span>
+              <Ruby text={q.after.map((p) => (p.rt ? `${p.text}（${p.rt}）` : p.text)).join("")} />
+            </p>
+          ))}
+        {!result ? (
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) submit();
+            }}
+            placeholder="用假名寫"
+            lang="ja"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            className="mt-6 w-full rounded-xl border border-line bg-bg p-3 text-center text-2xl outline-none focus:border-accent"
+          />
+        ) : (
+          <>
+            <GradeResultView result={result} answer={draft.trim()} finalCorrect={finalCorrect} overridden={override !== null} />
+            <div className="mt-4 border-t border-line pt-3 text-center">
+              <p className="text-3xl font-bold" lang="ja">
+                {item.word}
+              </p>
+              <p className="mt-1 text-muted" lang="ja">
+                {item.reading}
+              </p>
+              <p className="mt-1">{item.meaning}</p>
+              {ex?.zh && <p className="mt-2 text-sm text-muted">{ex.zh}</p>}
+            </div>
+          </>
+        )}
+      </article>
+      {result && result.method !== "自評" && <Overrule key={item.id} aiSays={result.correct!} onChange={setOverride} />}
+
+      <div className={`mt-4 ${result ? "" : "sticky bottom-24"}`}>
+        {!result ? (
+          <div className="grid grid-cols-[1fr_2fr] gap-3">
+            <button type="button" onClick={giveUp} className="rounded-2xl border border-line py-4 font-semibold text-muted">
+              不會
+            </button>
+            <button type="button" onClick={submit} disabled={!draft.trim()} className="btn-primary disabled:opacity-40">
+              對答案
+            </button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => finish(finalCorrect ?? false)} className="btn-primary w-full">
+            下一題
+          </button>
+        )}
       </div>
     </>
   );
@@ -587,7 +768,7 @@ function RecallCard({ item, asChoice, pool, onDone, onSkip }: { item: RecallItem
       </article>
       {result && result.correct !== null && !choice && <Overrule key={item.id} aiSays={result.correct} onChange={setOverride} />}
 
-      <div className="sticky bottom-24 mt-4">
+      <div className={`mt-4 ${result ? "" : "sticky bottom-24"}`}>
         {choice && !result ? (
           <button type="button" onClick={giveUp} className="w-full rounded-2xl border border-line py-4 font-semibold text-muted">
             不會
@@ -675,7 +856,7 @@ function KanjiChoiceCard({ item, steps, onDone }: { item: KanjiItem; steps: Kanj
         )}
       </article>
 
-      <div className="sticky bottom-24 mt-4">
+      <div className={`mt-4 ${answered ? "" : "sticky bottom-24"}`}>
         {!answered ? (
           <button type="button" onClick={() => pick("")} className="w-full rounded-2xl border border-line py-4 font-semibold text-muted">
             不會
@@ -882,7 +1063,7 @@ function VerbCard({ item, onDone }: { item: VerbItem; onDone: (p: Pending) => vo
         )}
       </article>
 
-      <div className="sticky bottom-24 mt-4">
+      <div className={`mt-4 ${result !== null ? "" : "sticky bottom-24"}`}>
         {result === null ? (
           item.mode === "conj" ? (
             <div className="grid grid-cols-[1fr_2fr] gap-3">

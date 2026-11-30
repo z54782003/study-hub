@@ -14,6 +14,10 @@ export const DS = {
   goals: process.env.DS_GOALS ?? "52f097c5-7668-82f0-9186-07bf435b1b7a", // 🏔 Goals（Life Planner：年→季→月）
   tasks: process.env.DS_TASKS ?? "66220cad-19e4-4eae-9019-7c3708e8c599", // 📅 Tasks（Life Planner 的待辦）
   eviu: process.env.DS_EVIU ?? "26eff28f-4786-4617-bc65-7989cd6f5950", // 📚 EVIU Units（English Vocabulary in Use）
+  // Life Planner 的 Finance（Finance databases 頁底下；integration 要連線到那一頁）
+  transactions: process.env.DS_TRANSACTIONS ?? "3d2097c5-7668-8361-b2e3-872c5c96e44d", // 🍩 Transactions
+  categories: process.env.DS_CATEGORIES ?? "edd881de-8ecc-4d96-8487-bd74e4497659", // 💵 Categories
+  statements: process.env.DS_STATEMENTS ?? "d9cbf2d7-ae60-4665-9d05-b9723d0846f4", // Card statements
   speaking: process.env.DS_SPEAKING ?? "424097c5-7668-811b-9fd9-000b2d316a0b", // 口說練習（言ってみよう）：「できる日本語 初中級」課程頁底下
 };
 

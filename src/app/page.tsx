@@ -9,7 +9,15 @@ import type { CalendarEvent } from "@/lib/calendar";
 import Link from "next/link";
 import { getToday, today } from "@/lib/data";
 import { diffDays, formatJP } from "@/lib/dates";
+import { shortExamName } from "@/lib/examLabel";
 import { hasNotion } from "@/lib/notion";
+import { JournalCard } from "@/components/JournalCard";
+import { AddTxnButton } from "@/components/finance/TxnSheet";
+import { daySpent, dueStatements, money, yen } from "@/lib/finance";
+import { dayTxns, getStatements } from "@/lib/financeData";
+import { getJournal } from "@/lib/journalData";
+import { dueText, todayList, upcoming } from "@/lib/tasks";
+import { getPlannerTasks } from "@/lib/tasksData";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +42,7 @@ function EventList({ events }: { events: CalendarEvent[] }) {
           <span className="w-24 shrink-0 text-sm tabular-nums text-muted">{e.allDay ? "全天" : `${e.start}–${e.end}`}</span>
           <span className="min-w-0">
             <span className="font-medium">{e.title}</span>
-            {e.location && <span className="block truncate text-xs text-muted">{e.location}</span>}
+            {e.location && <span className="block text-xs text-muted">{e.location}</span>}
           </span>
         </li>
       ))}
@@ -56,6 +64,17 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const d0 = (await searchParams).d;
   const t = await getToday(d0 && /^\d{4}-\d{2}-\d{2}$/.test(d0) && d0 < today() ? d0 : undefined);
   const dayWord = t.past ? "這天" : "今天";
+  // 生活：記帳、日記、信用卡帳單（Life Planner；讀不到就在卡片裡說）
+  const [txnsR, journalR, statementsR, plannerR] = await Promise.allSettled([
+    dayTxns(t.date),
+    getJournal(t.date),
+    t.past ? Promise.resolve([]) : getStatements(),
+    t.past ? Promise.resolve(null) : getPlannerTasks(t.date),
+  ]);
+  const planner = plannerR.status === "fulfilled" && plannerR.value ? plannerR.value : null;
+  const spent = txnsR.status === "fulfilled" ? daySpent(txnsR.value, t.date) : null;
+  const bills = statementsR.status === "fulfilled" ? dueStatements(statementsR.value, t.date) : [];
+  const lifeErrors = [txnsR, journalR, statementsR, plannerR].flatMap((r) => (r.status === "rejected" ? [r.reason instanceof Error ? r.reason.message : String(r.reason)] : []));
   const reviewTotal = t.review.quiz + t.review.n3 + t.review.grammar;
   const [, m, d] = t.date.split("-").map(Number);
   // 倒數：左＝最近一場學校考試，右＝目前學習階段的結束日（期末衝刺＝期末 12/18）
@@ -84,7 +103,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       ? {
           id: "exam",
           title: "準備下一場考試",
-          sub: `${daysText(nextExam.daysLeft)} ${formatJP(nextExam.date)}・${nextExam.name}（${nextExam.scope}）`,
+          sub: `${daysText(nextExam.daysLeft)} ${formatJP(nextExam.date)}・${shortExamName(nextExam.name)}`,
           href: "/review/exam",
         }
       : null,
@@ -133,23 +152,25 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // 每個階段只有一件必做（stage.mustTasks），其他照這個順序放「有空再做」
   const ORDER = ["class-note", "exam", "beginner-vocab", "n2-grammar", "n3", "preview", "review", "pending-notes", "nhk", "ted", "reading"];
   const pick = (ids: string[]) => ids.flatMap((id) => (tasks[id] ? [tasks[id]] : []));
-  const mustRows: TaskRow[] = pick(stage.mustTasks);
+  const mustRows: TaskRow[] = pick(stage.mustTasks).map((r) => ({ ...r, must: true }));
   // 上課那條分隔線放在「看今天的課堂筆記」前面
   const classAt = mustRows.findIndex((r) => typeof r !== "string" && r.id === "class-note");
   const classTime = termFor(t.date)?.classTime;
   if (classAt >= 0) mustRows.splice(classAt, 0, classTime ? `${classTime} 上課` : "上課（時間未定）");
-  const optionalRows: TaskRow[] = [
-    ...pick(ORDER.filter((id) => !stage.mustTasks.includes(id))),
-    // Life Planner 的 Tasks（日文／學習類、今天到期或逾期）；打勾寫回 Notion（Status＝Done、Completed at）
-    ...t.todos.map((todo) => ({
-      id: `todo-${todo.id}`,
-      title: todo.title,
-      sub: `Tasks・${todo.daysLate > 0 ? `逾期 ${todo.daysLate} 天` : "今天到期"}`,
-      href: todo.url,
-      external: true,
-      remote: { id: todo.id, done: todo.status === "Done", prev: todo.status === "Done" ? null : todo.status },
-    })),
-  ];
+  const optionalRows: TaskRow[] = pick(ORDER.filter((id) => !stage.mustTasks.includes(id)));
+  // Life Planner 的 Tasks（全部 Area）：打勾寫回 Notion
+  const plannerRows: TaskRow[] = planner
+    ? todayList(planner.open, t.date, planner.doneToday).map((p) => ({
+        id: `todo-${p.id}`,
+        title: p.title,
+        sub: dueText(p, t.date) || undefined,
+        tag: p.priority === "High" ? "重要" : undefined,
+        href: p.url,
+        external: true,
+        remote: { id: p.id, done: p.status === "Done", prev: p.status === "Done" ? null : p.status },
+      }))
+    : [];
+  const later = planner ? upcoming(planner.open, t.date) : [];
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-x-5 md:[grid-auto-flow:dense]">
@@ -170,125 +191,165 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </div>
       </header>
 
-      <section aria-label="考試倒數" className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2.5 md:col-start-1">
-        {exam ? (
-          <a href="/review/exam" className="block rounded-2xl bg-exam-soft px-3.5 py-3 text-exam">
-            <div className="text-xs font-bold">{exam.date.slice(5).replace("-", "/")} 學校考試</div>
-            <div className="flex items-baseline gap-1">
-              <span className="text-[28px] leading-9 font-bold tabular-nums">{exam.daysLeft === 0 ? "今天" : exam.daysLeft}</span>
-              {exam.daysLeft > 0 && <span className="text-sm font-semibold">天</span>}
-            </div>
-            <div className="line-clamp-2 text-[13px] leading-snug font-semibold text-ink" lang="ja">
-              {exam.name}・{exam.scope}
-            </div>
-          </a>
-        ) : (
-          <a href="/review/exam" className="block rounded-2xl bg-exam-soft px-3.5 py-3 text-exam">
-            <div className="text-xs font-bold">沒有接下來的考試</div>
-            <div className="mt-1 text-sm font-semibold text-ink">請更新考試表</div>
-            <div className="text-[13px] text-ink-2">拿到新學期的考試表後補上</div>
-          </a>
-        )}
-        <div className="card rounded-2xl px-3.5 py-3">
-          <div className="text-xs font-bold text-ink-2">{stage.countdown}</div>
-          <div className="flex items-baseline gap-1">
-            {/* 最後一個階段結束後還沒排新計畫：顯示「已結束」 */}
-            <span className="text-[28px] leading-9 font-bold tabular-nums">{countdownDays < 0 ? "已結束" : countdownDays === 0 ? "今天" : countdownDays}</span>
-            {countdownDays > 0 && <span className="text-sm font-semibold text-ink-2">天</span>}
-          </div>
-          <div className="text-[13px] text-ink-2">{formatJP(stage.end)}</div>
-        </div>
-      </section>
+      {/* 倒數：一行小標籤（考試、目前階段結束） */}
+      <nav aria-label="倒數" className="-mt-1.5 flex flex-wrap gap-1.5 md:col-span-2">
+        <a href="/review/exam" className="flex min-h-8 min-w-0 items-center gap-1.5 rounded-2xl bg-exam-soft px-3 py-1 text-[13px] leading-snug font-semibold text-exam">
+          {exam ? (
+            <>
+              <span className="shrink-0 font-bold tabular-nums">{exam.daysLeft === 0 ? "今天考試" : `考試 ${exam.daysLeft} 天`}</span>
+              <span className="text-ink" lang="ja">
+                {shortExamName(exam.name)}
+              </span>
+            </>
+          ) : (
+            <span>請更新考試表</span>
+          )}
+        </a>
+        <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-card-2 px-3 text-[13px] font-semibold text-ink-2">
+          {stage.countdown}
+          <span className="font-bold text-ink tabular-nums">{countdownDays < 0 ? "已結束" : countdownDays === 0 ? "今天" : `${countdownDays} 天`}</span>
+        </span>
+      </nav>
 
       {/* 提醒：計畫裡的提醒、7 天內的考試（今天以外）與作業截止 */}
-      <div className="space-y-2 empty:hidden md:col-start-1">
+      <div className="space-y-1.5 empty:hidden md:col-span-2">
       {remindersOn(t.date).map((r) => (
-        <div key={r.text} className="flex min-h-12 items-center gap-2.5 rounded-[14px] bg-accent-soft px-3.5 py-2">
-          <Icon name="bell" className="shrink-0 text-accent" />
-          <span className="text-[13px] font-bold whitespace-nowrap text-accent">提醒</span>
-          <span className="min-w-0 text-sm font-semibold">{r.text}</span>
+        <div key={r.text} className="flex min-h-10 items-center gap-2 rounded-xl bg-accent-soft px-3 py-1.5 text-[13px]">
+          <Icon name="bell" size={16} className="shrink-0 text-accent" />
+          <span className="font-bold whitespace-nowrap text-accent">提醒</span>
+          <span className="min-w-0 font-semibold">{r.text}</span>
         </div>
       ))}
       {t.exams
         .filter((e) => !(exam && e.date === exam.date && e.name === exam.name))
         .map((e) => (
-          <a key={e.date + e.name} href="/review/exam" className="flex min-h-12 items-center gap-2.5 rounded-[14px] bg-exam-soft px-3.5 py-2">
-            <Icon name="bell" className="shrink-0 text-exam" />
-            <span className="text-[13px] font-bold whitespace-nowrap text-exam">考試・{daysText(e.daysLeft)}</span>
-            <span className="min-w-0 truncate text-sm font-semibold" lang="ja">
-              {e.name}（{e.scope}）
+          <a key={e.date + e.name} href="/review/exam" className="flex min-h-10 items-center gap-2 rounded-xl bg-exam-soft px-3 py-1.5 text-[13px]">
+            <Icon name="bell" size={16} className="shrink-0 text-exam" />
+            <span className="font-bold whitespace-nowrap text-exam">考試・{daysText(e.daysLeft)}</span>
+            <span className="min-w-0 font-semibold" lang="ja">
+              {shortExamName(e.name)}
             </span>
           </a>
         ))}
       {t.homework.map((h) => (
-        <a key={h.url + h.due} href={h.url} target="_blank" rel="noreferrer" className="flex min-h-12 items-center gap-2.5 rounded-[14px] bg-due-soft px-3.5 py-2">
-          <Icon name="pencil" className="shrink-0 text-due" />
-          <span className="text-[13px] font-bold whitespace-nowrap text-due">作業・{h.daysLeft === 0 ? "今天截止" : `${daysText(h.daysLeft)}截止`}</span>
-          <span className="min-w-0 truncate text-sm font-semibold" lang="ja">
+        <a key={h.url + h.due} href={h.url} target="_blank" rel="noreferrer" className="flex min-h-10 items-center gap-2 rounded-xl bg-due-soft px-3 py-1.5 text-[13px]">
+          <Icon name="pencil" size={16} className="shrink-0 text-due" />
+          <span className="font-bold whitespace-nowrap text-due">作業・{h.daysLeft === 0 ? "今天截止" : `${daysText(h.daysLeft)}截止`}</span>
+          <span className="min-w-0 font-semibold" lang="ja">
             {h.text}
           </span>
         </a>
       ))}
       </div>
 
-      {/* iPad：今天的課固定在右欄（寒假沒課就不顯示） */}
-      {school && (
-        <section aria-label={`${dayWord}的課`} className="card space-y-2.5 p-4 md:sticky md:top-4 md:col-start-2 md:row-span-6 md:row-start-2">
-          <Heading
-            icon="cap"
-            title={`${dayWord}的課`}
-            right={
-              (t.classNote?.url ?? t.preview?.url) && (
-                <a href={t.classNote?.url ?? t.preview?.url} target="_blank" rel="noreferrer" className="text-accent">
-                  {t.classNote?.summary ? "課堂筆記" : "預習頁"} ↗
-                </a>
-              )
+      {/* 手機：一欄（日記 → 待辦 → 課 → 行程 → 記帳，用 order 排）；iPad：右欄 日記／課／記帳，左欄 待辦／行程 */}
+      <div className="contents md:col-start-2 md:block md:space-y-3.5">
+        {/* 日記放上面：打開 App 第一眼就能點心情、習慣 */}
+        <section aria-label={`${dayWord}過得如何`} className="card order-1 p-4">
+          {journalR.status === "fulfilled" ? <JournalCard key={t.date} initial={journalR.value} past={t.past} /> : <p className="text-sm text-muted">讀不到日記。</p>}
+        </section>
+        {/* 今天的課（寒假沒課就不顯示） */}
+        {school && (
+          <section aria-label={`${dayWord}的課`} className="card order-3 space-y-2.5 p-4">
+            <Heading
+              icon="cap"
+              title={`${dayWord}的課`}
+              right={
+                (t.classNote?.url ?? t.preview?.url) && (
+                  <a href={t.classNote?.url ?? t.preview?.url} target="_blank" rel="noreferrer" className="text-accent">
+                    {t.classNote?.summary ? "課堂筆記" : "預習頁"} ↗
+                  </a>
+                )
+              }
+            />
+            <ClassCard classNote={t.classNote} preview={t.preview} />
+          </section>
+        )}
+        {/* 記帳：一行 */}
+        <section aria-label={`${dayWord}的花費`} className="card order-5 space-y-2.5 px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <Heading icon="wallet" title={`${dayWord}花了`} />
+            <Link href="/history?tab=money" className="text-[15px] font-bold tabular-nums">
+              {spent ? yen(spent.total) : "—"}
+              {spent && spent.count > 0 && <span className="ml-1 text-xs font-medium text-muted">{spent.count} 筆</span>}
+            </Link>
+            <AddTxnButton className="ml-auto flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-sm font-bold text-accent">＋ 記一筆</AddTxnButton>
+          </div>
+          {bills.map((b) => (
+            <Link key={b.id} href="/history?tab=money" className="flex min-h-11 items-center gap-2 rounded-xl bg-due-soft px-3 py-2 text-sm">
+              <Icon name="bell" size={18} className="shrink-0 text-due" />
+              <span className="font-bold whitespace-nowrap text-due">{b.due && b.due < t.date ? "帳單逾期" : `${daysText(diffDays(t.date, b.due!))}繳款`}</span>
+              <span className="min-w-0 font-semibold">
+                {b.name}
+                {b.amount != null && `・${money(b.amount, "TWD")}`}
+              </span>
+            </Link>
+          ))}
+          {lifeErrors.length > 0 && (
+            <p className="text-xs text-muted">
+              有資料讀不到：{lifeErrors[0]}
+              {lifeErrors.some((e) => /Could not find|shared|unauthorized|restricted/i.test(e)) && "（請在 Notion 的 Finance databases 頁、Journal 加上這個 integration 的連線）"}
+            </p>
+          )}
+        </section>
+      </div>
+      <div className="contents md:col-start-1 md:block md:space-y-3.5">
+        <div className="order-2">
+          {/* 必做 → Life Planner 待辦 → 有空再做，合成一個清單 */}
+          <TaskList
+            date={t.date}
+            rows={[...mustRows, ...plannerRows, ...optionalRows]}
+            addDay={t.past ? undefined : t.date}
+            footer={
+              later.length > 0 ? (
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-xs font-semibold text-muted">之後 7 天還有 {later.length} 件</summary>
+                  <ul className="mt-1 space-y-1">
+                    {later.map((p) => (
+                      <li key={p.id} className="flex gap-2 text-ink-2">
+                        <span className="w-11 shrink-0 text-xs text-muted tabular-nums">{p.due!.slice(5).replace("-", "/")}</span>
+                        <a href={p.url} target="_blank" rel="noreferrer" className="min-w-0">
+                          {p.title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : undefined
             }
           />
-          <ClassCard classNote={t.classNote} preview={t.preview} />
+        </div>
+        <section aria-label="行程" className="card order-4 px-4 py-3">
+          {t.calendar === null ? (
+            <div className="flex items-center gap-2.5">
+              <Heading icon="calendar" title={`${dayWord}的行程`} />
+              <span className="ml-auto text-sm text-muted">還沒連結行事曆</span>
+            </div>
+          ) : t.calendar.length > 0 ? (
+            <div className="space-y-2">
+              <Heading icon="calendar" title={`${dayWord}的行程`} />
+              <EventList events={t.calendar} />
+            </div>
+          ) : t.nextCalendar ? (
+            <div className="space-y-2">
+              <Heading
+                icon="calendar"
+                title="下一個行程"
+                right={`今天沒有・${daysText(diffDays(t.date, t.nextCalendar.date))} ${formatJP(t.nextCalendar.date)}`}
+              />
+              <EventList events={t.nextCalendar.events} />
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <Heading icon="calendar" title={`${dayWord}的行程`} />
+              <span className="ml-auto text-sm text-muted">{dayWord}沒有行程</span>
+            </div>
+          )}
         </section>
-      )}
-
-      <section aria-label="行程" className="card px-4 py-3.5 md:col-start-1">
-        {t.calendar === null ? (
-          <div className="flex items-center gap-2.5">
-            <Heading icon="calendar" title={`${dayWord}的行程`} />
-            <span className="ml-auto text-sm text-muted">還沒連結行事曆</span>
-          </div>
-        ) : t.calendar.length > 0 ? (
-          <div className="space-y-2">
-            <Heading icon="calendar" title={`${dayWord}的行程`} />
-            <EventList events={t.calendar} />
-          </div>
-        ) : t.nextCalendar ? (
-          <div className="space-y-2">
-            <Heading
-              icon="calendar"
-              title="下一個行程"
-              right={`今天沒有・${daysText(diffDays(t.date, t.nextCalendar.date))} ${formatJP(t.nextCalendar.date)}`}
-            />
-            <EventList events={t.nextCalendar.events} />
-          </div>
-        ) : (
-          <div className="flex items-center gap-2.5">
-            <Heading icon="calendar" title={`${dayWord}的行程`} />
-            <span className="ml-auto text-sm text-muted">{dayWord}沒有行程</span>
-          </div>
-        )}
-      </section>
-
-      <div className="md:col-start-1">
-        <TaskList
-          date={t.date}
-          groups={[
-            { title: "必做", rows: mustRows },
-            { title: "有空再做", rows: optionalRows },
-          ]}
-        />
       </div>
 
       {t.errors.length > 0 && (
-        <details className="card p-4 text-sm md:col-span-2">
+        <details className="card order-6 p-4 text-sm md:col-span-2">
           <summary className="cursor-pointer font-bold text-bad">有 {t.errors.length} 個資料來源讀取失敗</summary>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
             {t.errors.map((e) => (
@@ -300,6 +361,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           )}
         </details>
       )}
+
     </div>
   );
 }

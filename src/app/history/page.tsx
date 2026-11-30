@@ -1,7 +1,10 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { getGoals, getHistoryView, today } from "@/lib/data";
 import { Icon } from "@/components/Icon";
 import { MonthSwipe } from "./MonthSwipe";
+import { JournalTab } from "./JournalTab";
+import { MoneyTab } from "./MoneyTab";
 import { formatJP } from "@/lib/dates";
 import { paceText } from "@/lib/goals";
 import { level, monthGrid, shiftMonth, streak, weekSummary } from "@/lib/history";
@@ -13,14 +16,53 @@ const SHADES = ["bg-card-2", "bg-h1", "bg-h2", "bg-h3", "bg-h4"];
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
 const pctOf = (ok: number, n: number) => (n ? Math.round((ok / n) * 100) : 0);
 
-export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ d?: string; m?: string; k?: string }> }) {
+export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ d?: string; m?: string; k?: string; tab?: string }> }) {
   const q = await searchParams;
   const now = today();
   const thisMonth = now.slice(0, 7);
   const month = q.m && /^\d{4}-\d{2}$/.test(q.m) && q.m <= thisMonth ? q.m : thisMonth;
   const selected = q.d && /^\d{4}-\d{2}-\d{2}$/.test(q.d) && q.d <= now ? q.d : month === thisMonth ? now : `${month}-01`;
+  const tab = q.tab === "journal" || q.tab === "money" ? q.tab : "study";
+  const tabs = (
+    <>
+      <h1 className="mb-3 text-[28px] leading-[34px] font-bold">紀錄</h1>
+      <nav aria-label="紀錄分類" className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-card-2 p-1 text-sm font-semibold">
+        {(
+          [
+            ["study", "學習"],
+            ["journal", "日記"],
+            ["money", "記帳"],
+          ] as const
+        ).map(([k, label]) => (
+          <Link
+            key={k}
+            href={k === "study" ? "/history" : `/history?tab=${k}`}
+            aria-current={tab === k ? "page" : undefined}
+            className={`grid h-9 place-items-center rounded-lg ${tab === k ? "bg-card text-ink shadow-card" : "text-muted"}`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+  if (tab === "money")
+    return (
+      <>
+        {tabs}
+        <MoneyTab month={month} thisMonth={thisMonth} />
+      </>
+    );
+  if (tab === "journal")
+    return (
+      <>
+        {tabs}
+        <JournalTab month={month} thisMonth={thisMonth} selected={selected} now={now} />
+      </>
+    );
+
   // 月曆只要每天的統計（過去的有快取）；作答內容只讀選的那一天
-  const [{ stats, dayItems }, goals] = await Promise.all([getHistoryView(month, selected), getGoals()]);
+  const { stats, dayItems } = await getHistoryView(month, selected);
 
   const counts: Record<string, number> = {};
   for (const [d, s] of Object.entries(stats)) counts[d] = s.n;
@@ -50,7 +92,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <h1 className="mb-4 text-[28px] leading-[34px] font-bold">紀錄</h1>
+      {tabs}
 
       <section className="mb-4 grid grid-cols-3 gap-2 text-center">
         {[
@@ -108,46 +150,10 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         </p>
       </section>
 
-      <section aria-label="本季目標" className="card mb-4 p-4">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-[15px] font-bold">本季目標</h2>
-          <span className="text-xs text-muted">{goals.quarter.period}・到 {formatJP(goals.quarter.end)}</span>
-        </div>
-        {goals.error ? (
-          <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
-            讀不到 Life Planner 的 Goals。請在 Notion 的 Goals 資料庫加上這個 integration 的連線（右上角 ⋯ → Connections）。
-            <span className="mt-1 block text-xs text-muted">{goals.error}</span>
-          </p>
-        ) : goals.goals.length === 0 ? (
-          <p className="mt-2 text-[13px] text-ink-2">Goals 裡沒有這一季（{goals.quarter.period}）日文、英文的關鍵結果。</p>
-        ) : (
-          <ul className="mt-3 space-y-3.5">
-            {goals.goals.map((g) => {
-              const pace = paceText(g.current, g.target, goals.quarter, now);
-              return (
-                <li key={g.id}>
-                  <a href={g.url} target="_blank" rel="noreferrer" className="block">
-                    <span className="flex items-baseline gap-2">
-                      <span className="min-w-0 flex-1 text-sm font-semibold">{g.name}</span>
-                      <span className="shrink-0 text-sm font-bold tabular-nums">
-                        {g.current}
-                        <span className="font-medium text-muted"> / {g.target}</span>
-                      </span>
-                    </span>
-                    <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-card-2">
-                      <span className={`block h-full rounded-full ${pace.behind ? "bg-due" : "bg-ok"}`} style={{ width: `${g.target ? Math.min((g.current / g.target) * 100, 100) : 0}%` }} />
-                    </span>
-                    <span className="mt-1 flex justify-between text-xs">
-                      <span className={pace.behind ? "font-semibold text-due" : "text-ok"}>{pace.text}</span>
-                      <span className="text-muted">{g.auto ? "App 自動計算，寫回 Notion" : "照 Notion 填的數字"}</span>
-                    </span>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      {/* 本季目標要算這一季的天數、TED、寫回 Goals，比較慢：先顯示其他部分，這塊後到 */}
+      <Suspense fallback={<section aria-label="本季目標" className="card mb-4 h-40 animate-pulse p-4"><h2 className="text-[15px] font-bold">本季目標</h2><p className="mt-2 text-sm text-muted">讀取中…</p></section>}>
+        <GoalsSection now={now} />
+      </Suspense>
 
       <section className="card mb-5 p-4">
         <div className="mb-3 flex items-center">
@@ -266,5 +272,51 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         )}
       </section>
     </>
+  );
+}
+
+async function GoalsSection({ now }: { now: string }) {
+  const goals = await getGoals();
+  return (
+        <section aria-label="本季目標" className="card mb-4 p-4">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-[15px] font-bold">本季目標</h2>
+            <span className="text-xs text-muted">{goals.quarter.period}・到 {formatJP(goals.quarter.end)}</span>
+          </div>
+          {goals.error ? (
+            <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
+              讀不到 Life Planner 的 Goals。請在 Notion 的 Goals 資料庫加上這個 integration 的連線（右上角 ⋯ → Connections）。
+              <span className="mt-1 block text-xs text-muted">{goals.error}</span>
+            </p>
+          ) : goals.goals.length === 0 ? (
+            <p className="mt-2 text-[13px] text-ink-2">Goals 裡沒有這一季（{goals.quarter.period}）日文、英文的關鍵結果。</p>
+          ) : (
+            <ul className="mt-3 space-y-3.5">
+              {goals.goals.map((g) => {
+                const pace = paceText(g.current, g.target, goals.quarter, now);
+                return (
+                  <li key={g.id}>
+                    <a href={g.url} target="_blank" rel="noreferrer" className="block">
+                      <span className="flex items-baseline gap-2">
+                        <span className="min-w-0 flex-1 text-sm font-semibold">{g.name}</span>
+                        <span className="shrink-0 text-sm font-bold tabular-nums">
+                          {g.current}
+                          <span className="font-medium text-muted"> / {g.target}</span>
+                        </span>
+                      </span>
+                      <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-card-2">
+                        <span className={`block h-full rounded-full ${pace.behind ? "bg-due" : "bg-ok"}`} style={{ width: `${g.target ? Math.min((g.current / g.target) * 100, 100) : 0}%` }} />
+                      </span>
+                      <span className="mt-1 flex justify-between text-xs">
+                        <span className={pace.behind ? "font-semibold text-due" : "text-ok"}>{pace.text}</span>
+                        <span className="text-muted">{g.auto ? "App 自動計算，寫回 Notion" : "照 Notion 填的數字"}</span>
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
   );
 }

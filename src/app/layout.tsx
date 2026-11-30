@@ -1,8 +1,14 @@
 import type { Metadata, Viewport } from "next";
+import { Noto_Sans_TC } from "next/font/google";
 import "./globals.css";
 import { BottomNav } from "@/components/BottomNav";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { ServiceWorker } from "@/components/ServiceWorker";
+import { TxnSheetHost } from "@/components/finance/TxnSheet";
+import { QuickAdd } from "@/components/QuickAdd";
+
+// 思源黑體（使用者 2026-11-29 選的）；build 時下載、跟 App 一起部署
+const notoTC = Noto_Sans_TC({ weight: ["400", "500", "700"], subsets: ["latin"], display: "swap", preload: false, variable: "--font-noto-tc" });
 
 export const metadata: Metadata = {
   title: "Study Hub",
@@ -26,13 +32,15 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="zh-Hant">
+    <html lang="zh-Hant" className={notoTC.variable}>
       <body className="min-h-dvh font-sans antialiased">
         <OfflineBanner />
         <main className="mx-auto max-w-xl px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-28 md:max-w-[760px]">
           {children}
         </main>
         <BottomNav />
+        <TxnSheetHost />
+        <QuickAdd />
         <ServiceWorker />
       </body>
     </html>
