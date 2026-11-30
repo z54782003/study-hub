@@ -269,7 +269,8 @@ export function parseSentence(raw: string): Seg[] {
     } else if (new RegExp(`[${KANA}]`).test(c)) {
       push({ kind: "kana", text: c });
       i++;
-    } else if (/[\s、。，,．.！!？?「」『』（）()／/…・：:〜～]/.test(c)) {
+    } else if (/[\s、。，,．.！!？?「」『』（）()／/…・：:〜～—―─]/.test(c)) {
+      // 「——」「―」是對話的破折號，不念
       push({ kind: "punct", text: c });
       i++;
     } else {
@@ -312,10 +313,17 @@ const IU = /(と|どう|こう|そう|ああ)いう/g;
 function alignSegments(segs: Seg[], engine: EnginePhrase[], iuAsYuu: boolean): Set<number> {
   const exp: Tok[] = [];
   const raw: { seg: number; moras: string[] | null; empty?: boolean }[] = [];
+  // 數字、英文後面緊接的振假名常把它們一起標進去（10日（とおか）、1人（ひとり）、4人分（よにんぶん）、X線（えっくすせん））：這種萬用字元可以一拍都不吃。
+  // 只限讀音明顯比漢字長的（拍數 ≥ 字數×2＋1）；「3時（じ）」「1日（にち）」的讀音沒包含數字，數字還是要念到
+  const silentBeforeRuby = (i: number) => {
+    const s = segs[i];
+    const next = segs[i + 1];
+    return s.kind === "other" && !s.unknownKanji && next?.kind === "ruby" && splitMoras(toKata(next.reading)).length >= [...next.base].length * 2 + 1;
+  };
   segs.forEach((s, i) => {
     if (s.kind === "kana") raw.push({ seg: i, moras: splitMoras(toKata(iuAsYuu ? s.text.replace(IU, "$1ゆう") : s.text)) });
     else if (s.kind === "ruby") raw.push({ seg: i, moras: splitMoras(toKata(s.reading)) });
-    else if (s.kind === "other") raw.push({ seg: i, moras: null, empty: /^[0-9０-９]+$/.test(s.text) && segs[i + 1]?.kind === "ruby" });
+    else if (s.kind === "other") raw.push({ seg: i, moras: null, empty: silentBeforeRuby(i) });
   });
   // 長音要跨段落一起轉（先生（せんせい）い → 不會；但「ちょう」跨段時要看前一拍）
   const flat = canonMoras(raw.flatMap((r) => r.moras ?? ["＊"]));

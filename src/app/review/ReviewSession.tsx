@@ -7,6 +7,7 @@ import { playVoice, preloadAudio, Speak, vocabAudioRefs } from "@/components/Spe
 import { checkListen, listenQuestion } from "@/lib/listen";
 import { ExplanationText, Ruby } from "@/components/Ruby";
 import { hasReadings, normalizeReadings } from "@/lib/furigana";
+import { UsageNote } from "@/components/UsageNote";
 import { masuRuby, parseUsage, splitMasu } from "@/lib/usage";
 import { speakableJa } from "@/lib/speech";
 import { FORM_LABEL, FORM_RULE, GROUP_OF, checkConjugation, specialNote, type VerbForm } from "@/lib/conjugate";
@@ -953,8 +954,8 @@ function VocabDetail({ item }: { item: VocabItem }) {
           <div className="text-xs text-muted">搭配與用法</div>
           {usage.map((u, k) =>
             u.note ? (
-              <p key={k} className="text-ink-2" lang={lang}>
-                <Ruby text={u.ja} />
+              <p key={k} className="text-ink-2">
+                <UsageNote text={u.ja} />
               </p>
             ) : (
               <p key={k}>
