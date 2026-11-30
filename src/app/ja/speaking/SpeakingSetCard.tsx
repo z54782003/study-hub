@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Speak } from "@/components/Speak";
+import { Ruby } from "@/components/Ruby";
 import { splitLine, type SpeakingSet } from "@/lib/speaking";
 
 /** 一個題組：課本那一題的圖，下面①②③…先自己說，再點開答え例 */
@@ -70,15 +71,17 @@ export function SpeakingSetCard({ set }: { set: SpeakingSet }) {
               </button>
               {shown && (
                 <div className="mt-1.5 flex items-start gap-1">
-                  <div className="min-w-0 flex-1 space-y-1 text-[15px] leading-relaxed" lang="ja">
+                  <div className="min-w-0 flex-1 space-y-0.5 text-[15px] leading-loose" lang="ja">
                     {it.lines.map((l, j) => {
                       const s = splitLine(l);
                       return (
                         <p key={j} className="grid grid-cols-[auto_1fr] gap-x-2">
-                          <span className={`min-w-[1.6em] text-[13px] font-bold ${s.alt ? "text-muted" : "text-accent"}`}>
+                          <span className={`min-w-[1.6em] pt-1 text-[13px] font-bold ${s.alt ? "text-muted" : "text-accent"}`}>
                             {s.alt ? `或 ${s.speaker}` : s.speaker}
                           </span>
-                          <span>{s.text}</span>
+                          <span className="pt-1">
+                            <Ruby text={s.text} />
+                          </span>
                         </p>
                       );
                     })}
