@@ -542,11 +542,20 @@ export async function getKanji(chapters: string[]): Promise<KanjiItem[]> {
 }
 
 /** 漢字表與選章畫面：每章幾個字 */
+// 要讀整個漢字庫，只是數字，快取一小時（選章畫面每次打開都要用）
+const cachedKanjiChapterCounts = unstable_cache(
+  async () => {
+    const counts: Record<string, number> = {};
+    for (const k of await getKanji([])) if (k.chapter) counts[k.chapter] = (counts[k.chapter] ?? 0) + 1;
+    return counts;
+  },
+  ["kanji-chapter-counts-v1"],
+  { revalidate: 3600 },
+);
+
 export async function kanjiChapterCounts(): Promise<Record<string, number>> {
   if (useMock()) return { "HSJⅡ 1章": 12, "HSJⅡ 2章": 12, "HSJⅠ 9章": 8 };
-  const counts: Record<string, number> = {};
-  for (const k of await getKanji([])) if (k.chapter) counts[k.chapter] = (counts[k.chapter] ?? 0) + 1;
-  return counts;
+  return cachedKanjiChapterCounts();
 }
 
 async function kanjiQuiz(s: Extract<ReviewSource, { src: "kanji" }>): Promise<KanjiItem[]> {
@@ -666,9 +675,16 @@ export async function vocabLessonCounts(): Promise<Record<string, number>> {
   return Object.fromEntries(Object.entries(stats).map(([l, st]) => [l, Object.values(st).reduce((a, b) => a + b, 0)]));
 }
 
+// 練習選單用的數字，快取一小時；答題後 revalidateTag("vocab") 清掉
+const cachedEnglishVocabCount = unstable_cache(
+  async () => (await queryAll(DS.vocab, ENGLISH_NOT_MASTERED as never, undefined, 1000)).length,
+  ["english-vocab-count-v1"],
+  { revalidate: 3600, tags: ["vocab"] },
+);
+
 export async function englishVocabCount(): Promise<number> {
   if (useMock()) return 12;
-  return (await queryAll(DS.vocab, ENGLISH_NOT_MASTERED as never, undefined, 1000)).length;
+  return cachedEnglishVocabCount();
 }
 
 /** 單字快取 30 分鐘；key 帶「第幾個 30 分鐘」，不會拿到快過期的 Notion 音檔網址（網址一小時後失效） */
@@ -796,15 +812,24 @@ export async function getLessonVocab(level: string, lesson: number): Promise<{ t
 /** 題庫練習選課畫面：課堂筆記有哪些課（題目都掛在課堂筆記上） */
 export async function noteLessons(): Promise<Record<string, number[]>> {
   if (useMock()) return { 初級: Array.from({ length: 15 }, (_, i) => i + 1), 初中級: [1, 2, 3] };
-  const notes = await queryAll(DS.isiNotes);
-  const out: Record<string, Set<number>> = {};
-  for (const p of notes) {
-    const level = select(p, "レベル");
-    const n = noteLesson(text(p, "課次"));
-    if (level && n) (out[level] ??= new Set()).add(n);
-  }
-  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v].sort((a, b) => a - b)]));
+  return cachedNoteLessons();
 }
+
+// 要讀全部課堂筆記，課次很少變，快取一小時
+const cachedNoteLessons = unstable_cache(
+  async (): Promise<Record<string, number[]>> => {
+    const notes = await queryAll(DS.isiNotes);
+    const out: Record<string, Set<number>> = {};
+    for (const p of notes) {
+      const level = select(p, "レベル");
+      const n = noteLesson(text(p, "課次"));
+      if (level && n) (out[level] ??= new Set()).add(n);
+    }
+    return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v].sort((a, b) => a - b)]));
+  },
+  ["note-lessons-v1"],
+  { revalidate: 3600 },
+);
 
 async function findPreviewPage(day: string) {
   const pages: ChildPage[] = [];
