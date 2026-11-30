@@ -671,6 +671,10 @@ export async function englishVocabCount(): Promise<number> {
   return (await queryAll(DS.vocab, ENGLISH_NOT_MASTERED as never, undefined, 1000)).length;
 }
 
+/** 單字快取 30 分鐘；key 帶「第幾個 30 分鐘」，不會拿到快過期的 Notion 音檔網址（網址一小時後失效） */
+const VOCAB_CACHE_SECONDS = 1800;
+const vocabSlot = () => Math.floor(Date.now() / (VOCAB_CACHE_SECONDS * 1000));
+
 // ── 英文單字卡：CEFR → 主題 ──────────────────────────────
 
 /** 主題有好幾個時用第一個認得的；沒有就歸「其他」 */
@@ -685,29 +689,46 @@ function englishFilter(cefr?: string, topic?: string): object[] {
 }
 
 /** 某一級的英文單字，依主題分組（主題順序固定，組內依加入順序） */
+// 跟日文一課的單字一樣快取 30 分鐘（每次即時查 Notion 要好幾秒）；答題後 revalidateTag("vocab") 清掉
+const cachedEnglishVocab = unstable_cache(
+  async (cefr: string, _slot: number): Promise<{ title: string; words: VocabItem[] }[]> => {
+    const pages = await queryAll(
+      DS.vocab,
+      { and: [{ property: "語言", select: { equals: "🇬🇧 英文" } }, ...englishFilter(cefr)] } as never,
+      [{ timestamp: "created_time", direction: "ascending" }],
+      2000,
+    );
+    return [...EN_TOPICS, EN_OTHER]
+      .map((title) => ({ title, words: pages.filter((p) => enTopic(p) === title).map(toVocab) }))
+      .filter((g) => g.words.length);
+  },
+  ["english-vocab-v1"],
+  { revalidate: VOCAB_CACHE_SECONDS, tags: ["vocab"] },
+);
+
 export async function getEnglishVocab(cefr: string): Promise<{ title: string; words: VocabItem[] }[]> {
   if (useMock()) return [{ title: "日常", words: mockVocab() }];
-  const pages = await queryAll(
-    DS.vocab,
-    { and: [{ property: "語言", select: { equals: "🇬🇧 英文" } }, ...englishFilter(cefr)] } as never,
-    [{ timestamp: "created_time", direction: "ascending" }],
-    2000,
-  );
-  return [...EN_TOPICS, EN_OTHER]
-    .map((title) => ({ title, words: pages.filter((p) => enTopic(p) === title).map(toVocab) }))
-    .filter((g) => g.words.length);
+  return cachedEnglishVocab(cefr, vocabSlot());
 }
 
-/** 英文單字卡入口：每級幾個字 */
+/** 英文單字卡入口：每級幾個字（只是數字，快取一小時；新增單字後 revalidateTag("vocab") 會清掉） */
+const cachedEnglishLevelCounts = unstable_cache(
+  async () => {
+    const pages = await queryAll(DS.vocab, { property: "語言", select: { equals: "🇬🇧 英文" } } as never, undefined, 3000);
+    const out: Record<string, number> = {};
+    for (const p of pages) {
+      const c = select(p, "CEFR");
+      if (c) out[c] = (out[c] ?? 0) + 1;
+    }
+    return out;
+  },
+  ["english-level-counts-v1"],
+  { revalidate: 3600, tags: ["vocab"] },
+);
+
 export async function englishLevelCounts(): Promise<Record<string, number>> {
   if (useMock()) return { B1: 12, B2: 5 };
-  const pages = await queryAll(DS.vocab, { property: "語言", select: { equals: "🇬🇧 英文" } } as never, undefined, 3000);
-  const out: Record<string, number> = {};
-  for (const p of pages) {
-    const c = select(p, "CEFR");
-    if (c) out[c] = (out[c] ?? 0) + 1;
-  }
-  return out;
+  return cachedEnglishLevelCounts();
 }
 
 /** 日文分頁：某一課的單字（依加入順序＝課本順序） */
@@ -750,8 +771,6 @@ const cachedLessonSections = unstable_cache(
  * key 帶「第幾個 30 分鐘」：過了就重查，不會拿到快過期的 Notion 音檔網址（網址一小時後失效）。
  * 答題、新增單字後 revalidateTag("vocab") 馬上清掉；在 Notion 直接改的，最多 30 分鐘後才看得到。
  */
-const VOCAB_CACHE_SECONDS = 1800;
-const vocabSlot = () => Math.floor(Date.now() / (VOCAB_CACHE_SECONDS * 1000));
 const cachedLessonVocab = unstable_cache(
   async (level: string, lesson: number, _slot: number): Promise<VocabItem[]> =>
     (
