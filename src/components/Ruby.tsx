@@ -7,8 +7,9 @@ export function Ruby({ text, word }: { text: string; word?: string }) {
     // 讀音（字級 0.5em）比漢字寬時才把這個詞撐到讀音寬度，免得和旁邊的讀音疊在一起（一生懸命（いっしょうけんめい）勉強（べんきょう））
     const wide = p.rt && [...p.rt].length * 0.5 > [...p.text].length;
     const body = p.rt ? (
-      <span className="relative inline-block text-center" style={wide ? { minWidth: `${[...p.rt].length * 0.5 + 0.2}em` } : undefined}>
-        <span aria-hidden className="absolute bottom-full left-1/2 -translate-x-1/2 text-[0.5em] leading-none font-normal whitespace-nowrap">
+      // leading-none：外框只包住字身，讀音貼在漢字正上方；不然行距大的地方（口說答え例 leading-loose）讀音會飄到靠近上一行
+      <span className="relative inline-block text-center leading-none" style={wide ? { minWidth: `${[...p.rt].length * 0.5 + 0.2}em` } : undefined}>
+        <span aria-hidden className="absolute bottom-full left-1/2 mb-[0.5em] -translate-x-1/2 text-[0.5em] leading-none font-normal whitespace-nowrap">
           {p.rt}
         </span>
         {p.text}
