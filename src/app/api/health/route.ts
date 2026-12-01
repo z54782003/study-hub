@@ -1,8 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { today } from "@/lib/data";
 import { parseHealth } from "@/lib/journal";
 import { saveHealth } from "@/lib/journalData";
+import { bearerOk } from "@/lib/bearer";
 
 /**
  * iPhone 捷徑（健康 App）每晚送睡眠、步數：
@@ -11,11 +11,7 @@ import { saveHealth } from "@/lib/journalData";
  * 捷徑沒有登入 cookie，所以這支不走 middleware 的登入檢查，改用 Vercel 環境變數 HEALTH_TOKEN 驗證。
  */
 export async function POST(req: Request) {
-  const expected = process.env.HEALTH_TOKEN ?? "";
-  const got = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const a = Buffer.from(got);
-  const b = Buffer.from(expected);
-  if (expected.length < 16 || a.length !== b.length || !timingSafeEqual(a, b)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!bearerOk(req, process.env.HEALTH_TOKEN)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const parsed = parseHealth(await req.json().catch(() => null), today());
   if (typeof parsed === "string") return NextResponse.json({ error: parsed }, { status: 400 });
