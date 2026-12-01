@@ -81,24 +81,24 @@ async function quizWeakDue(day: string, limit: number): Promise<Page[]> {
 }
 
 async function quizLeftToday(day: string): Promise<number> {
-  const done = await queryAll(DS.quiz, { property: "上次測驗", date: { equals: day } }, undefined, QUIZ_DAILY_LIMIT);
+  const done = await queryAll(DS.quiz, { property: "上次測驗", date: { equals: day } }, undefined, QUIZ_DAILY_LIMIT, ["上次測驗"]);
   return Math.max(QUIZ_DAILY_LIMIT - done.length, 0);
 }
 
-/** 到期題：❌／未作答優先，不夠再補 ✅ 對過的 */
+/** 到期題：❌／未作答優先，不夠再補 ✅ 對過的。三個查詢同時跑（以前一個等一個，開題目要多等 1 秒多） */
 async function quizDue(day: string): Promise<Page[]> {
-  const left = await quizLeftToday(day);
-  const urgent = await quizWeakDue(day, left);
-  if (urgent.length >= left) return urgent.slice(0, left);
-  const rest = notTestedToday(day)(
-    await queryAll(DS.quiz, { and: [QUIZ_DUE(day), { property: "上次結果", select: { equals: "✅ 對" } }] }, QUIZ_SORTS, left),
-  );
+  const [left, urgent, rest] = await Promise.all([
+    quizLeftToday(day),
+    quizWeakDue(day, QUIZ_DAILY_LIMIT),
+    queryAll(DS.quiz, { and: [QUIZ_DUE(day), { property: "上次結果", select: { equals: "✅ 對" } }] }, QUIZ_SORTS, QUIZ_DAILY_LIMIT).then(notTestedToday(day)),
+  ]);
   return [...urgent, ...rest].slice(0, left);
 }
 
 /** 寒假清債：只出 ❌ 和未作答，每天 20 題 */
 async function quizDebt(day: string): Promise<Page[]> {
-  return quizWeakDue(day, await quizLeftToday(day));
+  const [left, weak] = await Promise.all([quizLeftToday(day), quizWeakDue(day, QUIZ_DAILY_LIMIT)]);
+  return weak.slice(0, left);
 }
 
 /** 這天出不出新的 N3 單字：寒假清債要等題庫積壓（到期的 ❌／未作答）清空，或到 1/1 */
@@ -635,10 +635,10 @@ async function verbQuiz(s: Extract<ReviewSource, { src: "verb" }>): Promise<Verb
 // 要讀上千筆，快取一小時
 const cachedVocabLessonStats = unstable_cache(
   async () => {
-    // 一課一個查詢、6 個同時跑，而且只讀「課次」「熟悉度」兩欄：整庫一次讀全部欄位要 40 秒，這樣約 2 秒
+    // 一課一個查詢、3 個同時跑（太多會被 Notion rate limit，連帶拖慢同時在讀的題目），而且只讀「課次」「熟悉度」兩欄：整庫一次讀全部欄位要 40 秒，這樣約 3 秒
     const lessons = LEVELS.flatMap((lv) => Array.from({ length: LESSON_COUNT }, (_, i) => `${lv} L${i + 1}`));
     const pages = (
-      await mapLimit(lessons, 6, (l) => queryAll(DS.vocab, { property: "課次", select: { equals: l } } as never, undefined, 1000, ["課次", "熟悉度"]))
+      await mapLimit(lessons, 3, (l) => queryAll(DS.vocab, { property: "課次", select: { equals: l } } as never, undefined, 1000, ["課次", "熟悉度"]))
     ).flat();
     // 課次 → 熟悉度 → 字數（沒填熟悉度算未學）
     const stats: Record<string, Record<string, number>> = {};
