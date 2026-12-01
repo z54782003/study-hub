@@ -64,7 +64,7 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 md:space-y-4">
       <div className="flex items-baseline gap-2">
         <h2 className="text-[17px] font-bold">{past ? "這天過得如何" : "今天過得如何"}</h2>
         <span className="text-xs text-muted" aria-live="polite">
@@ -89,14 +89,14 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
               aria-checked={on}
               aria-label={m.label}
               onClick={() => change({ mood: on ? null : m.value })}
-              className="flex size-12 flex-col items-center justify-center"
+              className="flex size-10 flex-col items-center justify-center md:size-12"
             >
               <Emo
                 name={m.emo}
                 size={34}
-                className={`transition ${on ? "scale-110 text-ink" : entry.mood ? "text-muted/40" : "text-muted"}`}
+                className={`max-md:size-7! transition ${on ? "scale-110 text-ink" : entry.mood ? "text-muted/40" : "text-muted"}`}
               />
-              <span className={`mt-1 h-[3px] w-5 rounded-full ${on ? "bg-accent" : "bg-transparent"}`} />
+              <span className={`mt-0.5 h-[3px] w-5 md:mt-1 rounded-full ${on ? "bg-accent" : "bg-transparent"}`} />
             </button>
           );
         })}
@@ -117,9 +117,9 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
             >
               <span
                 aria-hidden
-                className={`grid size-11 place-items-center rounded-full transition ${on ? "bg-ok-soft text-ok ring-2 ring-ok" : "bg-card-2 text-muted"}`}
+                className={`grid size-9 place-items-center rounded-full md:size-11 transition ${on ? "bg-ok-soft text-ok ring-2 ring-ok" : "bg-card-2 text-muted"}`}
               >
-                <Emo name={h.emo} size={26} />
+                <Emo name={h.emo} size={26} className="max-md:size-[21px]!" />
               </span>
               <span className={`text-[11px] font-semibold ${on ? "text-ok" : "text-muted"}`}>{h.short}</span>
             </button>
@@ -160,14 +160,14 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
           rows={1}
           aria-label="日記"
           placeholder="今天發生了什麼？"
-          className="min-h-11 flex-1 resize-none rounded-2xl border border-line bg-bg px-3.5 py-2.5 text-base leading-6 outline-none focus:border-accent"
+          className="min-h-10 flex-1 resize-none rounded-2xl border border-line bg-bg px-3.5 py-2 md:min-h-11 md:py-2.5 text-base leading-6 outline-none focus:border-accent"
         />
         <button
           type="button"
           onClick={submit}
           disabled={!dirty || textState === "saving"}
           aria-label="送出日記"
-          className={`h-11 shrink-0 rounded-2xl px-4 text-sm font-bold ${dirty ? "bg-accent text-on-accent" : "bg-card-2 text-muted"}`}
+          className={`h-10 shrink-0 rounded-2xl px-4 md:h-11 text-sm font-bold ${dirty ? "bg-accent text-on-accent" : "bg-card-2 text-muted"}`}
         >
           {textState === "saving" ? "…" : dirty ? "送出" : savedText ? "✓" : "送出"}
         </button>

@@ -240,7 +240,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       {/* 手機：一欄（日記 → 行程 → 記帳 → 待辦 → 課，用 order 排）；iPad：右欄 日記／課，左欄 行程／記帳／待辦 */}
       <div className="contents md:col-start-2 md:block md:space-y-3.5">
         {/* 日記放上面：打開 App 第一眼就能點心情、習慣 */}
-        <section aria-label={`${dayWord}過得如何`} className="card order-1 p-4">
+        <section aria-label={`${dayWord}過得如何`} className="card order-1 p-3.5 md:p-4">
           {journalR.status === "fulfilled" ? <JournalCard key={t.date} initial={journalR.value} past={t.past} /> : <p className="text-sm text-muted">讀不到日記。</p>}
         </section>
         {/* 今天的課（寒假沒課就不顯示） */}
