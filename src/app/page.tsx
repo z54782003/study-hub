@@ -9,7 +9,7 @@ import type { CalendarEvent } from "@/lib/calendar";
 import Link from "next/link";
 import { getToday, today } from "@/lib/data";
 import { diffDays, formatJP } from "@/lib/dates";
-import { shortExamName } from "@/lib/examLabel";
+import { examParts, shortExamName } from "@/lib/examLabel";
 import { hasNotion } from "@/lib/notion";
 import { JournalCard } from "@/components/JournalCard";
 import { AddTxnButton } from "@/components/finance/TxnSheet";
@@ -79,7 +79,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const [, m, d] = t.date.split("-").map(Number);
   // 倒數：左＝最近一場學校考試，右＝目前學習階段的結束日（期末衝刺＝期末 12/18）
   const exam = EXAMS.map((e) => ({ ...e, daysLeft: diffDays(t.date, e.date) })).find((e) => e.daysLeft >= 0);
-  // 7 天內的考試都放進倒數標籤（不再一場一條提醒）；7 天內沒有就只放最近一場
+  // 7 天內的考試各一格（不再一場一條提醒）；7 天內沒有就只放最近一場
   const examChips = t.exams.length ? t.exams : exam ? [exam] : [];
   const stage = stageFor(t.date);
   const countdownDays = diffDays(t.date, stage.end);
@@ -187,36 +187,34 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <div className="text-[13px] font-medium text-muted">
             {m}月{d}日 星期{WEEKDAY[new Date(`${t.date}T00:00:00Z`).getUTCDay()]}
             ・{stage.name}
+            {countdownDays >= 0 && (countdownDays === 0 ? "（最後一天）" : `（剩 ${countdownDays} 天）`)}
             {t.weekend && "・週末輕量"}
           </div>
           <h1 className="mt-0.5 text-[28px] leading-[34px] font-bold">{t.past ? "這天要做的事" : "今天要做的事"}</h1>
         </div>
       </header>
 
-      {/* 倒數：一行小標籤——7 天內的考試各一個（最近的一場上色），最後是目前階段結束 */}
-      <nav aria-label="倒數" className="-mt-1.5 flex flex-wrap gap-1.5 md:col-span-2">
+      {/* 考試：7 天內每場一格（哪天＋哪種考試＋考什麼），最近的一場上色；7 天內沒有就放最近一場 */}
+      <nav aria-label="考試" className="-mt-1.5 grid grid-cols-2 gap-1.5 md:col-span-2 md:grid-cols-4">
         {examChips.length > 0 ? (
           examChips.map((e, i) => (
-            <a
-              key={e.date + e.name}
-              href="/review/exam"
-              className={`flex min-h-8 min-w-0 items-center gap-1.5 rounded-2xl px-3 py-1 text-[13px] leading-snug font-semibold ${i === 0 ? "bg-exam-soft" : "bg-card-2"}`}
-            >
-              <span className="shrink-0 font-bold text-exam tabular-nums">{e.daysLeft === 0 ? "今天考" : daysText(e.daysLeft)}</span>
-              <span className="text-ink" lang="ja">
-                {shortExamName(e.name)}
-              </span>
+            <a key={e.date + e.name} href="/review/exam" className={`min-w-0 rounded-xl px-3 py-2 ${i === 0 ? "bg-exam-soft" : "bg-card"}`}>
+              <div className="text-[12px] font-bold text-exam tabular-nums">
+                {e.daysLeft === 0 ? "今天" : daysText(e.daysLeft)}・{formatJP(e.date)}
+              </div>
+              {examParts(e).map((p) => (
+                <div key={p.label} className="mt-1 text-[13px] leading-snug" lang="ja">
+                  <span className="font-bold">{p.label}</span>
+                  {p.scope && <span className="block text-ink-2">{p.scope}</span>}
+                </div>
+              ))}
             </a>
           ))
         ) : (
-          <a href="/review/exam" className="flex h-8 items-center rounded-2xl bg-exam-soft px-3 text-[13px] font-semibold text-exam">
+          <a href="/review/exam" className="col-span-2 rounded-xl bg-exam-soft px-3 py-2 text-[13px] font-semibold text-exam">
             請更新考試表
           </a>
         )}
-        <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-card-2 px-3 text-[13px] font-semibold text-ink-2">
-          {stage.countdown}
-          <span className="font-bold text-ink tabular-nums">{countdownDays < 0 ? "已結束" : countdownDays === 0 ? "今天" : `${countdownDays} 天`}</span>
-        </span>
       </nav>
 
       {/* 提醒：計畫裡的提醒、7 天內的考試（今天以外）與作業截止 */}
@@ -239,7 +237,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       ))}
       </div>
 
-      {/* 手機：一欄（日記 → 待辦 → 課 → 行程 → 記帳，用 order 排）；iPad：右欄 日記／課，左欄 待辦／行程／記帳（兩欄高度較平均） */}
+      {/* 手機：一欄（日記 → 行程 → 記帳 → 待辦 → 課，用 order 排）；iPad：右欄 日記／課，左欄 行程／記帳／待辦 */}
       <div className="contents md:col-start-2 md:block md:space-y-3.5">
         {/* 日記放上面：打開 App 第一眼就能點心情、習慣 */}
         <section aria-label={`${dayWord}過得如何`} className="card order-1 p-4">
@@ -247,7 +245,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </section>
         {/* 今天的課（寒假沒課就不顯示） */}
         {school && (
-          <section aria-label={`${dayWord}的課`} className="card order-3 space-y-2.5 p-4">
+          <section aria-label={`${dayWord}的課`} className="card order-5 space-y-2.5 p-4">
             <Heading
               icon="cap"
               title={`${dayWord}的課`}
@@ -264,32 +262,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         )}
       </div>
       <div className="contents md:col-start-1 md:block md:space-y-3.5">
-        <div className="order-2">
-          {/* 必做 → Life Planner 待辦 → 有空再做，合成一個清單 */}
-          <TaskList
-            date={t.date}
-            rows={[...mustRows, ...plannerRows, ...optionalRows]}
-            addDay={t.past ? undefined : t.date}
-            footer={
-              later.length > 0 ? (
-                <details className="text-sm">
-                  <summary className="cursor-pointer text-xs font-semibold text-muted">之後 7 天還有 {later.length} 件</summary>
-                  <ul className="mt-1 space-y-1">
-                    {later.map((p) => (
-                      <li key={p.id} className="flex gap-2 text-ink-2">
-                        <span className="w-11 shrink-0 text-xs text-muted tabular-nums">{p.due!.slice(5).replace("-", "/")}</span>
-                        <a href={p.url} target="_blank" rel="noreferrer" className="min-w-0">
-                          {p.title}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ) : undefined
-            }
-          />
-        </div>
-        <section aria-label="行程" className="card order-4 px-4 py-3">
+        <section aria-label="行程" className="card order-2 px-4 py-3">
           {t.calendar === null ? (
             <div className="flex items-center gap-2.5">
               <Heading icon="calendar" title={`${dayWord}的行程`} />
@@ -317,7 +290,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           )}
         </section>
         {/* 記帳：一行 */}
-        <section aria-label={`${dayWord}的花費`} className="card order-5 space-y-2.5 px-4 py-3">
+        <section aria-label={`${dayWord}的花費`} className="card order-3 space-y-2.5 px-4 py-3">
           <div className="flex items-center gap-2.5">
             <Heading icon="wallet" title={`${dayWord}花了`} />
             <Link href="/history?tab=money" className="text-[15px] font-bold tabular-nums">
@@ -343,6 +316,31 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </p>
           )}
         </section>
+        <div className="order-4">
+          {/* 必做 → Life Planner 待辦 → 有空再做，合成一個清單 */}
+          <TaskList
+            date={t.date}
+            rows={[...mustRows, ...plannerRows, ...optionalRows]}
+            addDay={t.past ? undefined : t.date}
+            footer={
+              later.length > 0 ? (
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-xs font-semibold text-muted">之後 7 天還有 {later.length} 件</summary>
+                  <ul className="mt-1 space-y-1">
+                    {later.map((p) => (
+                      <li key={p.id} className="flex gap-2 text-ink-2">
+                        <span className="w-11 shrink-0 text-xs text-muted tabular-nums">{p.due!.slice(5).replace("-", "/")}</span>
+                        <a href={p.url} target="_blank" rel="noreferrer" className="min-w-0">
+                          {p.title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : undefined
+            }
+          />
+        </div>
       </div>
 
       {t.errors.length > 0 && (
