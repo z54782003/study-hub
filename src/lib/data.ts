@@ -14,7 +14,7 @@ import { VOA_BASE, VOA_FEEDS, parseVoaArticle, parseVoaFeed, type VoaArticle, ty
 import { TADOKU_URL, parseTadoku, parseTadokuBook, type TadokuBook, type TadokuDetail } from "./tadoku";
 import { audioKey, lessonRows, lessonTitle, parseIndexPage, parseTranscript, type AudioRow, type IndexBlock, type TranscriptPart } from "./lessonAudio";
 import { parseNoteGrammar, type GrammarPoint, type NoteBlock, type Seg } from "./noteGrammar";
-import { EN_OTHER, EN_TOPICS } from "./reviewSource";
+import { EN_OTHER, EN_TOPICS, LESSON_COUNT, LEVELS } from "./reviewSource";
 import { findChildPages } from "./childPages";
 import { bookOf, lessonNo, parseAnswers, type Book, type SpeakingSet } from "./speaking";
 import { AUDIO_PROPERTY, currentAudio, type AudioSource, type CurrentAudio } from "./jaAudioFiles";
@@ -28,7 +28,7 @@ import { pickPreviewPage, summarizePreview, type ChildPage, type SimpleBlock } f
 import { blankExample } from "./listen";
 import { tickJournal } from "./journalData";
 import { mockSetDone } from "./tasksData";
-import { date, files, getPage, hasNotion, multiSelect, notion, num, numOrNull, queryAll, relationIds, select, text, updatePage, w, type Page } from "./notion";
+import { date, files, getPage, hasNotion, mapLimit, multiSelect, notion, num, numOrNull, queryAll, relationIds, select, text, updatePage, w, type Page } from "./notion";
 import {
   firstUnlearnedGrammar,
   matchGrammar,
@@ -635,12 +635,11 @@ async function verbQuiz(s: Extract<ReviewSource, { src: "verb" }>): Promise<Verb
 // 要讀上千筆，快取一小時
 const cachedVocabLessonStats = unstable_cache(
   async () => {
-    const pages = await queryAll(
-      DS.vocab,
-      { and: [{ property: "課次", select: { is_not_empty: true } }, { property: "課次", select: { does_not_equal: "未分類" } }] } as never,
-      undefined,
-      5000,
-    );
+    // 一課一個查詢、6 個同時跑，而且只讀「課次」「熟悉度」兩欄：整庫一次讀全部欄位要 40 秒，這樣約 2 秒
+    const lessons = LEVELS.flatMap((lv) => Array.from({ length: LESSON_COUNT }, (_, i) => `${lv} L${i + 1}`));
+    const pages = (
+      await mapLimit(lessons, 6, (l) => queryAll(DS.vocab, { property: "課次", select: { equals: l } } as never, undefined, 1000, ["課次", "熟悉度"]))
+    ).flat();
     // 課次 → 熟悉度 → 字數（沒填熟悉度算未學）
     const stats: Record<string, Record<string, number>> = {};
     for (const p of pages) {
@@ -651,7 +650,7 @@ const cachedVocabLessonStats = unstable_cache(
     }
     return stats;
   },
-  ["vocab-lesson-stats"],
+  ["vocab-lesson-stats-v2"],
   { revalidate: 3600 },
 );
 
@@ -677,7 +676,7 @@ export async function vocabLessonCounts(): Promise<Record<string, number>> {
 
 // 練習選單用的數字，快取一小時；答題後 revalidateTag("vocab") 清掉
 const cachedEnglishVocabCount = unstable_cache(
-  async () => (await queryAll(DS.vocab, ENGLISH_NOT_MASTERED as never, undefined, 1000)).length,
+  async () => (await queryAll(DS.vocab, ENGLISH_NOT_MASTERED as never, undefined, 1000, ["CEFR"])).length,
   ["english-vocab-count-v1"],
   { revalidate: 3600, tags: ["vocab"] },
 );
@@ -687,9 +686,11 @@ export async function englishVocabCount(): Promise<number> {
   return cachedEnglishVocabCount();
 }
 
-/** 單字快取 30 分鐘；key 帶「第幾個 30 分鐘」，不會拿到快過期的 Notion 音檔網址（網址一小時後失效） */
+/**
+ * 單字快取 30 分鐘，過期時先給舊的、背景重抓（打開單字頁不用等 Notion 2 秒）。
+ * 舊資料裡的 Notion 音檔網址可能已失效：Speak 看到快過期的網址就改走 /api/vocab-audio 轉址，照樣能播。
+ */
 const VOCAB_CACHE_SECONDS = 1800;
-const vocabSlot = () => Math.floor(Date.now() / (VOCAB_CACHE_SECONDS * 1000));
 
 // ── 英文單字卡：CEFR → 主題 ──────────────────────────────
 
@@ -707,7 +708,7 @@ function englishFilter(cefr?: string, topic?: string): object[] {
 /** 某一級的英文單字，依主題分組（主題順序固定，組內依加入順序） */
 // 跟日文一課的單字一樣快取 30 分鐘（每次即時查 Notion 要好幾秒）；答題後 revalidateTag("vocab") 清掉
 const cachedEnglishVocab = unstable_cache(
-  async (cefr: string, _slot: number): Promise<{ title: string; words: VocabItem[] }[]> => {
+  async (cefr: string): Promise<{ title: string; words: VocabItem[] }[]> => {
     const pages = await queryAll(
       DS.vocab,
       { and: [{ property: "語言", select: { equals: "🇬🇧 英文" } }, ...englishFilter(cefr)] } as never,
@@ -718,19 +719,19 @@ const cachedEnglishVocab = unstable_cache(
       .map((title) => ({ title, words: pages.filter((p) => enTopic(p) === title).map(toVocab) }))
       .filter((g) => g.words.length);
   },
-  ["english-vocab-v1"],
+  ["english-vocab-v2"],
   { revalidate: VOCAB_CACHE_SECONDS, tags: ["vocab"] },
 );
 
 export async function getEnglishVocab(cefr: string): Promise<{ title: string; words: VocabItem[] }[]> {
   if (useMock()) return [{ title: "日常", words: mockVocab() }];
-  return cachedEnglishVocab(cefr, vocabSlot());
+  return cachedEnglishVocab(cefr);
 }
 
 /** 英文單字卡入口：每級幾個字（只是數字，快取一小時；新增單字後 revalidateTag("vocab") 會清掉） */
 const cachedEnglishLevelCounts = unstable_cache(
   async () => {
-    const pages = await queryAll(DS.vocab, { property: "語言", select: { equals: "🇬🇧 英文" } } as never, undefined, 3000);
+    const pages = await queryAll(DS.vocab, { property: "語言", select: { equals: "🇬🇧 英文" } } as never, undefined, 3000, ["CEFR"]);
     const out: Record<string, number> = {};
     for (const p of pages) {
       const c = select(p, "CEFR");
@@ -784,11 +785,11 @@ const cachedLessonSections = unstable_cache(
 /** 一課的單字，照課本索引的順序分段（ST1／ST2／補…；表裡沒有的放最後） */
 /**
  * 一課的日文單字快取 30 分鐘（單字頁和「練習這課」共用；每次即時查 Notion 要 2 秒左右）。
- * key 帶「第幾個 30 分鐘」：過了就重查，不會拿到快過期的 Notion 音檔網址（網址一小時後失效）。
+ * 過期先給舊的、背景重抓；舊資料的音檔網址失效時 Speak 會改走轉址路徑。
  * 答題、新增單字後 revalidateTag("vocab") 馬上清掉；在 Notion 直接改的，最多 30 分鐘後才看得到。
  */
 const cachedLessonVocab = unstable_cache(
-  async (level: string, lesson: number, _slot: number): Promise<VocabItem[]> =>
+  async (level: string, lesson: number): Promise<VocabItem[]> =>
     (
       await queryAll(
         DS.vocab,
@@ -797,10 +798,10 @@ const cachedLessonVocab = unstable_cache(
         500,
       )
     ).map(toVocab),
-  ["lesson-vocab-v1"],
+  ["lesson-vocab-v2"],
   { revalidate: VOCAB_CACHE_SECONDS, tags: ["vocab"] },
 );
-const lessonVocab = (level: string, lesson: number) => cachedLessonVocab(level, lesson, vocabSlot());
+const lessonVocab = (level: string, lesson: number) => cachedLessonVocab(level, lesson);
 
 export async function getLessonVocab(level: string, lesson: number): Promise<{ title: string; words: VocabItem[] }[]> {
   if (useMock()) return groupBySection(mockVocab(), mockVocab().map((w, i) => ({ title: i ? "1-2 新しい友達" : "1-1 アルバイトを探す", words: [w.word] })));

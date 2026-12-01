@@ -18,7 +18,11 @@ export type Page = PageObjectResponse;
 type Filter = QueryDataSourceParameters["filter"];
 type Sorts = QueryDataSourceParameters["sorts"];
 
-export async function queryAll(dataSourceId: string, filter?: Filter, sorts?: Sorts, max = 500): Promise<Page[]> {
+/**
+ * properties：只讀這幾個欄位（名稱）。大量頁面只要一兩欄時一定要給——
+ * 單字庫 2000 筆讀全部欄位要 40 秒，只讀兩欄 9 秒。
+ */
+export async function queryAll(dataSourceId: string, filter?: Filter, sorts?: Sorts, max = 500, properties?: string[]): Promise<Page[]> {
   const pages: Page[] = [];
   let cursor: string | undefined;
   do {
@@ -28,6 +32,7 @@ export async function queryAll(dataSourceId: string, filter?: Filter, sorts?: So
       sorts,
       start_cursor: cursor,
       page_size: Math.min(100, max),
+      ...(properties ? { filter_properties: properties } : {}),
     });
     for (const r of res.results) if (isFullPage(r)) pages.push(r);
     cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
@@ -135,4 +140,19 @@ export const w = {
 export async function updatePage(id: string, properties: Record<string, unknown>) {
   // SDK 的屬性型別是龐大的 union，這裡集中轉型一次
   await notion().pages.update({ page_id: id, properties: properties as never });
+}
+
+/** 一次最多跑 limit 個（Notion 平均每秒 3 個請求，短時間衝高可以，但別一次全丟） */
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]);
+      }
+    }),
+  );
+  return out;
 }
