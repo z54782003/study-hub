@@ -79,6 +79,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const [, m, d] = t.date.split("-").map(Number);
   // 倒數：左＝最近一場學校考試，右＝目前學習階段的結束日（期末衝刺＝期末 12/18）
   const exam = EXAMS.map((e) => ({ ...e, daysLeft: diffDays(t.date, e.date) })).find((e) => e.daysLeft >= 0);
+  // 7 天內的考試都放進倒數標籤（不再一場一條提醒）；7 天內沒有就只放最近一場
+  const examChips = t.exams.length ? t.exams : exam ? [exam] : [];
   const stage = stageFor(t.date);
   const countdownDays = diffDays(t.date, stage.end);
 
@@ -191,20 +193,26 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </div>
       </header>
 
-      {/* 倒數：一行小標籤（考試、目前階段結束） */}
+      {/* 倒數：一行小標籤——7 天內的考試各一個（最近的一場上色），最後是目前階段結束 */}
       <nav aria-label="倒數" className="-mt-1.5 flex flex-wrap gap-1.5 md:col-span-2">
-        <a href="/review/exam" className="flex min-h-8 min-w-0 items-center gap-1.5 rounded-2xl bg-exam-soft px-3 py-1 text-[13px] leading-snug font-semibold text-exam">
-          {exam ? (
-            <>
-              <span className="shrink-0 font-bold tabular-nums">{exam.daysLeft === 0 ? "今天考試" : `考試 ${exam.daysLeft} 天`}</span>
+        {examChips.length > 0 ? (
+          examChips.map((e, i) => (
+            <a
+              key={e.date + e.name}
+              href="/review/exam"
+              className={`flex min-h-8 min-w-0 items-center gap-1.5 rounded-2xl px-3 py-1 text-[13px] leading-snug font-semibold ${i === 0 ? "bg-exam-soft" : "bg-card-2"}`}
+            >
+              <span className="shrink-0 font-bold text-exam tabular-nums">{e.daysLeft === 0 ? "今天考" : daysText(e.daysLeft)}</span>
               <span className="text-ink" lang="ja">
-                {shortExamName(exam.name)}
+                {shortExamName(e.name)}
               </span>
-            </>
-          ) : (
-            <span>請更新考試表</span>
-          )}
-        </a>
+            </a>
+          ))
+        ) : (
+          <a href="/review/exam" className="flex h-8 items-center rounded-2xl bg-exam-soft px-3 text-[13px] font-semibold text-exam">
+            請更新考試表
+          </a>
+        )}
         <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-card-2 px-3 text-[13px] font-semibold text-ink-2">
           {stage.countdown}
           <span className="font-bold text-ink tabular-nums">{countdownDays < 0 ? "已結束" : countdownDays === 0 ? "今天" : `${countdownDays} 天`}</span>
@@ -220,17 +228,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <span className="min-w-0 font-semibold">{r.text}</span>
         </div>
       ))}
-      {t.exams
-        .filter((e) => !(exam && e.date === exam.date && e.name === exam.name))
-        .map((e) => (
-          <a key={e.date + e.name} href="/review/exam" className="flex min-h-10 items-center gap-2 rounded-xl bg-exam-soft px-3 py-1.5 text-[13px]">
-            <Icon name="bell" size={16} className="shrink-0 text-exam" />
-            <span className="font-bold whitespace-nowrap text-exam">考試・{daysText(e.daysLeft)}</span>
-            <span className="min-w-0 font-semibold" lang="ja">
-              {shortExamName(e.name)}
-            </span>
-          </a>
-        ))}
       {t.homework.map((h) => (
         <a key={h.url + h.due} href={h.url} target="_blank" rel="noreferrer" className="flex min-h-10 items-center gap-2 rounded-xl bg-due-soft px-3 py-1.5 text-[13px]">
           <Icon name="pencil" size={16} className="shrink-0 text-due" />
@@ -242,7 +239,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       ))}
       </div>
 
-      {/* 手機：一欄（日記 → 待辦 → 課 → 行程 → 記帳，用 order 排）；iPad：右欄 日記／課／記帳，左欄 待辦／行程 */}
+      {/* 手機：一欄（日記 → 待辦 → 課 → 行程 → 記帳，用 order 排）；iPad：右欄 日記／課，左欄 待辦／行程／記帳（兩欄高度較平均） */}
       <div className="contents md:col-start-2 md:block md:space-y-3.5">
         {/* 日記放上面：打開 App 第一眼就能點心情、習慣 */}
         <section aria-label={`${dayWord}過得如何`} className="card order-1 p-4">
@@ -265,33 +262,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <ClassCard classNote={t.classNote} preview={t.preview} />
           </section>
         )}
-        {/* 記帳：一行 */}
-        <section aria-label={`${dayWord}的花費`} className="card order-5 space-y-2.5 px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <Heading icon="wallet" title={`${dayWord}花了`} />
-            <Link href="/history?tab=money" className="text-[15px] font-bold tabular-nums">
-              {spent ? yen(spent.total) : "—"}
-              {spent && spent.count > 0 && <span className="ml-1 text-xs font-medium text-muted">{spent.count} 筆</span>}
-            </Link>
-            <AddTxnButton className="ml-auto flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-sm font-bold text-accent">＋ 記一筆</AddTxnButton>
-          </div>
-          {bills.map((b) => (
-            <Link key={b.id} href="/history?tab=money" className="flex min-h-11 items-center gap-2 rounded-xl bg-due-soft px-3 py-2 text-sm">
-              <Icon name="bell" size={18} className="shrink-0 text-due" />
-              <span className="font-bold whitespace-nowrap text-due">{b.due && b.due < t.date ? "帳單逾期" : `${daysText(diffDays(t.date, b.due!))}繳款`}</span>
-              <span className="min-w-0 font-semibold">
-                {b.name}
-                {b.amount != null && `・${money(b.amount, "TWD")}`}
-              </span>
-            </Link>
-          ))}
-          {lifeErrors.length > 0 && (
-            <p className="text-xs text-muted">
-              有資料讀不到：{lifeErrors[0]}
-              {lifeErrors.some((e) => /Could not find|shared|unauthorized|restricted/i.test(e)) && "（請在 Notion 的 Finance databases 頁、Journal 加上這個 integration 的連線）"}
-            </p>
-          )}
-        </section>
       </div>
       <div className="contents md:col-start-1 md:block md:space-y-3.5">
         <div className="order-2">
@@ -344,6 +314,33 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               <Heading icon="calendar" title={`${dayWord}的行程`} />
               <span className="ml-auto text-sm text-muted">{dayWord}沒有行程</span>
             </div>
+          )}
+        </section>
+        {/* 記帳：一行 */}
+        <section aria-label={`${dayWord}的花費`} className="card order-5 space-y-2.5 px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <Heading icon="wallet" title={`${dayWord}花了`} />
+            <Link href="/history?tab=money" className="text-[15px] font-bold tabular-nums">
+              {spent ? yen(spent.total) : "—"}
+              {spent && spent.count > 0 && <span className="ml-1 text-xs font-medium text-muted">{spent.count} 筆</span>}
+            </Link>
+            <AddTxnButton className="ml-auto flex h-9 items-center gap-1 rounded-full bg-accent-soft px-3 text-sm font-bold text-accent">＋ 記一筆</AddTxnButton>
+          </div>
+          {bills.map((b) => (
+            <Link key={b.id} href="/history?tab=money" className="flex min-h-11 items-center gap-2 rounded-xl bg-due-soft px-3 py-2 text-sm">
+              <Icon name="bell" size={18} className="shrink-0 text-due" />
+              <span className="font-bold whitespace-nowrap text-due">{b.due && b.due < t.date ? "帳單逾期" : `${daysText(diffDays(t.date, b.due!))}繳款`}</span>
+              <span className="min-w-0 font-semibold">
+                {b.name}
+                {b.amount != null && `・${money(b.amount, "TWD")}`}
+              </span>
+            </Link>
+          ))}
+          {lifeErrors.length > 0 && (
+            <p className="text-xs text-muted">
+              有資料讀不到：{lifeErrors[0]}
+              {lifeErrors.some((e) => /Could not find|shared|unauthorized|restricted/i.test(e)) && "（請在 Notion 的 Finance databases 頁、Journal 加上這個 integration 的連線）"}
+            </p>
           )}
         </section>
       </div>
