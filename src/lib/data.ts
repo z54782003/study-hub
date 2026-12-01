@@ -867,18 +867,24 @@ async function findPreviewPage(day: string) {
   return { title: hit.title, url: `https://www.notion.so/${hit.id.replace(/-/g, "")}`, ...summarizePreview(blocks) };
 }
 
-/** 環境變數 ICAL_URLS：一個或多個 iCalendar 連結（空白或逗號分隔，webcal:// 也可以）。
- *  回傳今天的行程；今天沒有的話，再找 14 天內下一個有行程的日子。 */
-async function calendarEvents(day: string): Promise<{ today: CalendarEvent[]; next: { date: string; events: CalendarEvent[] } | null } | null> {
+/** 環境變數 ICAL_URLS 的每個行事曆（.ics 文字，5 分鐘快取）；沒設回 null */
+export async function fetchIcsList(): Promise<string[] | null> {
   const urls = (process.env.ICAL_URLS ?? "").split(/[\s,]+/).filter(Boolean);
   if (!urls.length) return null;
-  const icsList = await Promise.all(
+  return Promise.all(
     urls.map(async (u) => {
       const res = await fetch(u.replace(/^webcal:/i, "https:"), { next: { revalidate: 300 } });
       if (!res.ok) throw new Error(`行事曆讀取失敗（${res.status}）`);
       return res.text();
     }),
   );
+}
+
+/** 環境變數 ICAL_URLS：一個或多個 iCalendar 連結（空白或逗號分隔，webcal:// 也可以）。
+ *  回傳今天的行程；今天沒有的話，再找 14 天內下一個有行程的日子。 */
+async function calendarEvents(day: string): Promise<{ today: CalendarEvent[]; next: { date: string; events: CalendarEvent[] } | null } | null> {
+  const icsList = await fetchIcsList();
+  if (!icsList) return null;
   const todays = icsList.flatMap((ics) => eventsOnDay(ics, day, TZ)).sort(byTime);
   return { today: todays, next: todays.length ? null : nextEventDay(icsList, day, TZ) };
 }
