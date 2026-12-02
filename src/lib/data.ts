@@ -16,6 +16,7 @@ import { audioKey, lessonRows, lessonTitle, parseIndexPage, parseTranscript, typ
 import { parseNoteGrammar, type GrammarPoint, type NoteBlock, type Seg } from "./noteGrammar";
 import { EN_OTHER, EN_TOPICS, LESSON_COUNT, LEVELS } from "./reviewSource";
 import { findChildPages } from "./childPages";
+import { byRank, cleanQuery, matchingExamples, vocabCardHref } from "./lookup";
 import { bookOf, lessonNo, parseAnswers, type Book, type SpeakingSet } from "./speaking";
 import { AUDIO_PROPERTY, currentAudio, type AudioSource, type CurrentAudio } from "./jaAudioFiles";
 import { NOTE_REVIEW_OPTIONS } from "./noteReview";
@@ -1264,6 +1265,67 @@ export async function addVocab(word: string, sentence: string, lang: "en" | "ja"
     } as never,
   });
   return { created: true, url: "url" in page ? page.url : "#" };
+}
+
+// ── 查單字（右下角＋選單）：只查自己的單字庫、N3 單字、漢字庫 ──────────
+
+export type LookupResult = {
+  vocab: (VocabItem & { href: string | null; url: string })[];
+  n3: (N3WordItem & { url: string })[];
+  kanji: (KanjiItem & { url: string })[];
+};
+
+export async function lookupWords(q0: string): Promise<LookupResult> {
+  const q = cleanQuery(q0);
+  if (!q) return { vocab: [], n3: [], kanji: [] };
+  if (useMock()) {
+    const hit = (v: VocabItem) => [v.word, v.reading, v.meaning].some((f) => f.includes(q));
+    return {
+      vocab: mockVocab().filter(hit).map((v) => ({ ...v, href: vocabCardHref(v), url: "#" })),
+      n3: [],
+      kanji: MOCK_KANJI.filter((k) => k.kanji.includes(q) || k.examples.some((e) => e.word.includes(q))).map((k) => ({ ...k, url: "#" })),
+    };
+  }
+  const has = (property: string, type: "title" | "rich_text") => ({ property, [type]: { contains: q } });
+  // 查「以降」時也列出 以、降 兩個漢字（最多 4 個字）
+  const chars = [...new Set([...q].filter((c) => /[\u3400-\u9fff]/.test(c)))].slice(0, 4);
+  // 三個資料庫同時查
+  const [vocab, n3, kanji] = await Promise.all([
+    queryAll(DS.vocab, { or: [has("單字", "title"), has("音標/假名", "rich_text"), has("中文翻譯", "rich_text")] } as never, undefined, 30),
+    queryAll(DS.n3Words, { or: [has("單字 / 단어", "title"), has("讀音 / 요미가나", "rich_text"), has("中文", "rich_text")] } as never, undefined, 15),
+    queryAll(
+      DS.kanji,
+      { or: [has("漢字", "title"), has("例詞", "rich_text"), has("中文意思", "rich_text"), ...chars.map((c) => ({ property: "漢字", title: { equals: c } }))] } as never,
+      undefined,
+      15,
+    ),
+  ]);
+  return {
+    vocab: byRank(
+      q,
+      vocab.map((p) => {
+        const v = toVocab(p);
+        return { ...v, href: vocabCardHref({ ...v, cefr: select(p, "CEFR") }), url: p.url };
+      }),
+      (v) => [v.word, v.reading],
+      (v) => [v.meaning],
+    ),
+    n3: byRank(
+      q,
+      n3.map((p) => ({ ...toN3(p, "due"), url: p.url })),
+      (v) => [v.word, v.reading],
+      (v) => [v.meaning],
+    ),
+    kanji: byRank(
+      q,
+      kanji.map((p) => {
+        const k = toKanji(p);
+        return { ...k, examples: matchingExamples(q, k.kanji, k.examples), url: p.url };
+      }),
+      (k) => [k.kanji, ...k.examples.map((e) => e.word)],
+      (k) => [k.meaning],
+    ),
+  };
 }
 
 // ── 紀錄頁／日文・英文分頁 ────────────────────────────────
