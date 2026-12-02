@@ -38,6 +38,8 @@ describe("kana", () => {
     expect(canonMoras(splitMoras("センセー"))).toEqual(kanaMoras("せんせい"));
     expect(canonMoras(splitMoras("トーキョー"))).toEqual(kanaMoras("とうきょう"));
     expect(kanaMoras("おもう")).toEqual(canonMoras(splitMoras("オモウ")));
+    // 小寫ァ的長音（ファー）也要轉成母音，不然外來語永遠對不上
+    expect(kanaMoras("ファーストフード")).toEqual(canonMoras(splitMoras("ファアストフウド")));
   });
   it("writes the accent like AquesTalk", () => {
     expect(notation(["ア", "メ"], 1)).toBe("ア'メ");

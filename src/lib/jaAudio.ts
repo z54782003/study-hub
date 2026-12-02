@@ -22,7 +22,7 @@ export function splitMoras(kata: string): string[] {
 }
 
 const VOWEL_ROWS: Record<string, string> = {
-  ア: "アカガサザタダナハバパマヤラワャヮ",
+  ア: "アカガサザタダナハバパマヤラワャヮァ",
   イ: "イキギシジチヂニヒビピミリィ",
   ウ: "ウクグスズツヅヌフブプムユルュゥヴ",
   エ: "エケゲセゼテデネヘベペメレェ",
