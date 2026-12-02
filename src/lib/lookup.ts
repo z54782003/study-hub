@@ -19,13 +19,15 @@ export function matchRank(q: string, fields: string[]): number {
 
 /**
  * 排序：完全一樣 → 開頭一樣 → 其他；同一級裡，字或讀音對到的排在只有意思對到的前面
- * （查「降」：降りる 在 lower（降低）前面）。同分照原本順序。
+ * （查「降」：降りる 在 lower（降低）前面）。
  */
 export function byRank<T>(q: string, items: T[], word: (x: T) => string[], meaning: (x: T) => string[] = () => []): T[] {
   const score = (x: T) => Math.min(matchRank(q, word(x)) * 2, matchRank(q, meaning(x)) * 2 + 1);
+  // 同分：字短的在前（查「食べ」：食べる 在 食べ放題 前面），再照原本順序
+  const len = (x: T) => (word(x)[0] ?? "").length;
   return items
-    .map((x, i) => ({ x, i, r: score(x) }))
-    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x, i) => ({ x, i, r: score(x), n: len(x) }))
+    .sort((a, b) => a.r - b.r || a.n - b.n || a.i - b.i)
     .map((a) => a.x);
 }
 

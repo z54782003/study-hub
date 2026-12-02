@@ -126,11 +126,11 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
             {res.vocab.map((v) => (
               <li key={v.id} className="space-y-1 px-3.5 py-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-[17px] font-bold" lang={v.lang}>
+                  <span className="shrink-0 text-[17px] font-bold whitespace-nowrap" lang={v.lang}>
                     {v.word}
                   </span>
                   {v.reading && v.reading !== v.word && (
-                    <span className="text-sm text-ink-2" lang={v.lang}>
+                    <span className="min-w-0 text-sm text-ink-2" lang={v.lang}>
                       {v.reading}
                     </span>
                   )}
@@ -212,11 +212,11 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
             {res.n3.map((n) => (
               <li key={n.id} className="space-y-1 px-3.5 py-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-[17px] font-bold" lang="ja">
+                  <span className="shrink-0 text-[17px] font-bold whitespace-nowrap" lang="ja">
                     {n.word}
                   </span>
                   {n.reading && n.reading !== n.word && (
-                    <span className="text-sm text-ink-2" lang="ja">
+                    <span className="min-w-0 text-sm text-ink-2" lang="ja">
                       {n.reading}
                     </span>
                   )}

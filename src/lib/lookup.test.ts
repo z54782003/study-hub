@@ -24,6 +24,8 @@ describe("lookup", () => {
       { w: "降りる", m: "下車" },
     ];
     expect(byRank("降", mixed, (x) => [x.w], (x) => [x.m]).map((x) => x.w)).toEqual(["降りる", "lower"]);
+    const tie = [{ w: "食べ過ぎる" }, { w: "食べ放題" }, { w: "食べる" }];
+    expect(byRank("食べ", tie, (x) => [x.w]).map((x) => x.w)).toEqual(["食べる", "食べ放題", "食べ過ぎる"]);
   });
 
   it("單字卡網址", () => {
