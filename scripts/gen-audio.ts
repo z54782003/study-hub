@@ -385,6 +385,8 @@ async function run(notion: Client, lessons: string[], speakerName: string) {
   const gen = genHash(settings);
   // 有聲調的單字另外帶上音高塑形的版本：改塑形規則只重產這些，例句和沒聲調的單字不動
   const genShaped = genHash({ ...settings, pitchShape: PITCH_SHAPE });
+  // 聲調①（頭高）第一拍本來就是高，PITCH_SHAPE 2（第一拍的低改成 0.5）對它沒有影響：沿用第 1 版的檔，不重產
+  const genShapedHead = genHash({ ...settings, pitchShape: 1 });
   console.log(`語者：${sp.name}（style ${sp.id}），設定雜湊 ${gen}（有聲調的單字 ${genShaped}）${dry ? "，只比對不上傳" : ""}`);
 
   let stop = false;
@@ -416,7 +418,7 @@ async function run(notion: Client, lessons: string[], speakerName: string) {
     const targets: { kind: AudioKind; label: string; text: string; name: string }[] = [];
     for (const kind of AUDIO_KINDS) {
       const t = audioText(kind, src);
-      if (t) targets.push({ kind, label: KIND_LABEL[kind], text: t, name: audioFileName(kind, contentHash(kind, t), kind === "w" && src.pitch !== null ? genShaped : gen) });
+      if (t) targets.push({ kind, label: KIND_LABEL[kind], text: t, name: audioFileName(kind, contentHash(kind, t), kind === "w" && src.pitch !== null ? (src.pitch === 1 ? genShapedHead : genShaped) : gen) });
     }
     usageAudioTexts(src).forEach((t, i) => targets.push({ kind: "u", label: `${KIND_LABEL.u}${i + 1}`, text: t, name: audioFileName("u", contentHash("u", t), gen) }));
     const wanted = new Set(targets.map((t) => t.name));

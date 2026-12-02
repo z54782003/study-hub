@@ -75,6 +75,7 @@
 - **整合規劃**（2026-11-29）：輸入放今日頁、回顧放紀錄頁的分頁，底部導覽不加格子。之後：Goals 全部 Area（Tasks 擴大已做）、月底整理 Monthly review 數字；Reading／Weekly schedule 唯讀；Meals、Travel 等低頻的連到 Notion 就好。
 - **紀錄頁**：本季目標包在 Suspense 裡後到（它要算天數、寫回 Goals，比較慢），其他先顯示。過去日子的每日統計（題數、答對、各類型）用 unstable_cache 快取，只有今天和選的那一天即時讀；「這週回顧」＝這週讀了幾天、各類型正確率、最弱的類型。
 - **離線**（`public/sw.js`）：看過的頁面連不上時用上次的內容（唯讀）；API、音檔、PDF 不快取。改了快取規則要把 `VERSION` 加一。連不上時只用同一個網址的快取；換頁的 RSC 資料不能用別的參數頂替（v2，2026-11-29），只有整頁打開才退而求其次。
+- **單字卡左右滑**（`src/components/useCardSwipe.ts`，日文單字卡、N3 單字卡共用，2026-12-02）：只接受手指／觸控筆（`pointerType` 不是 mouse），按下後 `setPointerCapture`；滑鼠以前拖選文字或在卡片外放開，卡片會一直跟著滑鼠跑。電腦用按鈕或鍵盤 ← →。
 - **同一頁只換參數的切換**（例：動詞變化表的形／組）：Next 換參數時不顯示 loading，資料回來前畫面不動，網路慢就像沒反應。資料量不大的就整包給 client 元件、在手機上切（`src/app/ja/verbs/VerbTable.tsx`，`history.replaceState` 同步網址）；"use client" 檔案匯出的常數伺服器端拿不到值，共用常數放普通模組（`groups.ts`）。
 - **登入**：同一來源連錯 5 次鎖 10 分鐘（記在記憶體，`src/lib/loginLimit.ts`）。
 - 配色：中性色調暖（配合 Life Planner），主色藍和狀態色不變；圖示改藍色。
@@ -92,7 +93,7 @@
 - 單字庫「發音檔」欄（檔案）：`w-／e1-／e2-{內容雜湊8}-{設定雜湊6}.mp3`（`src/lib/jaAudioFiles.ts`）。App 只用內容雜湊和目前 Notion 文字對得上的（改過單字、讀音、聲調、例句就自動退回瀏覽器發音）；網址一小時失效，`Speak` 過期就走 `/api/vocab-audio/[id]/[kind]` 轉址。
 - 產生：`npm run gen-audio`（`scripts/gen-audio.ts`，只在使用者的 Mac 跑，要 VOICEVOX App 和 ffmpeg；雲端環境沒有引擎）。`--voice-test` 三個角色試聽；`--lesson "初中級 L1" --speaker 名字`；`--all` 可中斷接續（Notion 上已有、沒變的不重傳）；`--dry-run` 只比對；`--page <id,…> --force` 只重產指定的頁（比對規則改了、只有少數已上傳的檔會變時用，不必把 `JA_AUDIO_RULES` 加一全部重產）。輸出在 `audio-out/`（不進 git）：report／keep-one CSV、`files/<課次>/` 可直接聽。
 - 比對邏輯在 `src/lib/jaAudio.ts`：單字比「音標/假名」「聲調」（0＝平板＝VOICEVOX 的拍數），不一致改用假名＋聲調（AquesTalk 風記法）；多讀音用第一個、標需抽查；帶「〜」跳過。例句依「漢字（かな）」＋讀音表逐拍對齊，對不上的詞改送讀音。數字可以一拍都不對到（讀音寫在後面的振假名裡：10日（とおか）、2人（ふたり）），不然會誤判 月 而送「4ガツ」唸成ヨンガツ。不是接在漢字後面的括號（舞台指示）整段拿掉，括號裡可以再有「漢字（かな）」。讀音表 `FIXED_READINGS`＝原 SPECIAL＋WORD_KANA（測試確保涵蓋），SAY_AS 照用；KEEP_ONE 不轉，報告另列。
-- 音高塑形（`shapePitch`）：VOICEVOX 的重音起伏很弱（平板詞詞尾往下滑約 5 個半音、雨① 反而上升），有填「聲調」的單字合成前照東京式重音把每拍設成高／低（第一拍低 0.2、核後低 0.3，log F0），無聲的拍不動；報告「每拍高低」欄。檔名的設定雜湊只有這些單字帶 `PITCH_SHAPE`，改塑形規則就把它加一，只重產有聲調的單字。例句不塑形。
+- 音高塑形（`shapePitch`）：VOICEVOX 的重音起伏很弱（平板詞詞尾往下滑約 5 個半音、雨① 反而上升），有填「聲調」的單字合成前照東京式重音把每拍設成高／低（第一拍低 0.5、核後低 0.3，log F0；2026-12-02 從 0.2 改 0.5：引擎會把第一拍往第二拍滑上去，ご存じ② 聽起來像高低低，使用者比較三個版本選 0.5，`PITCH_SHAPE`＝2；聲調①不受影響，gen-audio 讓它沿用第 1 版的檔），無聲的拍不動；報告「每拍高低」欄。檔名的設定雜湊只有這些單字帶 `PITCH_SHAPE`，改塑形規則就把它加一，只重產有聲調的單字。例句不塑形。
 - Credit：只在日文首頁（`/ja`）底部標一次「VOICEVOX:春日部つむぎ」（`VOICE_CREDIT`／`VoiceCredit`，在 `src/components/Speak.tsx`）。角色規約要求標示，但位置可自選（「任意の場所」），所以不必每張卡片都放。`gen-audio` 換 `--speaker` 要一起改這個常數。
 - 搭配音檔（種類 `u`）：「搭配・用法」每一行單字卡喇叭要念的日文（`usageLineSpeech`／`usageSpeechTexts`，在 `src/lib/usage.ts`）各一個 mp3，檔名 `u-{內容雜湊}-{設定雜湊}.mp3`，App 用「要念的日文」對到音檔（`VocabItem.usageAudio`），轉址路徑 `/api/vocab-audio/[id]/u-{內容雜湊}`。讀音沒把握的行不產（報告「需抽查」：夾中文、沒標振假名、引擎還是唸不對；句型公式「V＋やすい」；數字＋整串讀音「20歳（はたち）」），App 照舊用瀏覽器發音。
 - 用到音檔的地方：單字卡（單字、例句）、複習的單字詳解。搭配・用法、N3、漢字例詞、動詞表照舊瀏覽器發音。角色用春日部つむぎ（標示見上面 Credit）。

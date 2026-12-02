@@ -9,6 +9,7 @@ import { kanaOnly, masuRuby, parseUsage, splitMasu, usageLineSpeech, verbType } 
 import { Ruby } from "@/components/Ruby";
 import { UsageNote } from "@/components/UsageNote";
 import type { VocabItem } from "@/lib/types";
+import { useCardSwipe } from "@/components/useCardSwipe";
 
 const STATUS_TAG: Record<string, string> = {
   忘記: "bg-due-soft text-due",
@@ -62,7 +63,6 @@ export function LessonCards({
   // 一回合只考一種：選擇題（選讀音／中文意思）或填空
   const withMode = (m: "choice" | "fill") => `${practice}${practice.includes("?") ? "&" : "?"}qmode=${m}`;
   const [i, setI] = useState(() => Math.max(0, words.findIndex((x) => x.id === params.get("w"))));
-  const [drag, setDrag] = useState<{ x: number; dx: number } | null>(null);
   const w = words[i];
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -71,6 +71,8 @@ export function LessonCards({
     window.history.replaceState(window.history.state, "", url);
   }, [sec, w.id]);
   const go = (k: number) => setI(Math.max(0, Math.min(words.length - 1, k)));
+  // 左右滑（只接受手指）、鍵盤 ← → 換卡
+  const swipe = useCardSwipe(() => go(i - 1), () => go(i + 1));
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [i]);
@@ -160,15 +162,7 @@ export function LessonCards({
       <article
         key={w.id}
         className="card touch-pan-y space-y-4 rounded-[22px] px-5 pt-5.5 pb-4.5"
-        style={drag ? { transform: `translateX(${drag.dx}px)` } : undefined}
-        onPointerDown={(e) => !(e.target as HTMLElement).closest("a,button") && setDrag({ x: e.clientX, dx: 0 })}
-        onPointerMove={(e) => drag && setDrag({ ...drag, dx: e.clientX - drag.x })}
-        onPointerUp={() => {
-          if (drag && drag.dx < -80) go(i + 1);
-          else if (drag && drag.dx > 80) go(i - 1);
-          setDrag(null);
-        }}
-        onPointerCancel={() => setDrag(null)}
+        {...swipe}
       >
         <div>
           {w.section && (

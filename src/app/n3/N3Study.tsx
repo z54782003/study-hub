@@ -8,6 +8,7 @@ import { DetailBody } from "@/components/DetailBody";
 import { Ruby } from "@/components/Ruby";
 import type { N3Detail } from "@/lib/n3Detail";
 import type { GrammarItem, N3WordItem } from "@/lib/types";
+import { useCardSwipe } from "@/components/useCardSwipe";
 
 type Card = N3WordItem | GrammarItem;
 type Loaded = { detail?: N3Detail; error?: string };
@@ -58,7 +59,6 @@ export function N3Study({ cards }: { cards: Card[] }) {
   const [i, setI] = useState(() => Math.max(0, cards.findIndex((c) => c.id === params.get("card"))));
   const [loaded, setLoaded] = useState<Record<string, Loaded>>({});
   const asked = useRef(new Set<string>());
-  const [drag, setDrag] = useState<{ x: number; dx: number } | null>(null);
   const card = cards[i];
 
   useEffect(() => {
@@ -92,6 +92,8 @@ export function N3Study({ cards }: { cards: Card[] }) {
 
   if (!card) return null;
   const go = (k: number) => setI(Math.max(0, Math.min(cards.length - 1, k)));
+  // 左右滑（只接受手指）、鍵盤 ← → 換卡
+  const swipe = useCardSwipe(() => go(i - 1), () => go(i + 1));
 
   return (
     <div className="pb-24">
@@ -117,15 +119,7 @@ export function N3Study({ cards }: { cards: Card[] }) {
       <article
         key={card.id}
         className="card touch-pan-y space-y-4 rounded-[22px] px-5 pt-5.5 pb-4.5"
-        style={drag ? { transform: `translateX(${drag.dx}px)` } : undefined}
-        onPointerDown={(e) => !(e.target as HTMLElement).closest("a,button") && setDrag({ x: e.clientX, dx: 0 })}
-        onPointerMove={(e) => drag && setDrag({ ...drag, dx: e.clientX - drag.x })}
-        onPointerUp={() => {
-          if (drag && drag.dx < -80) go(i + 1);
-          else if (drag && drag.dx > 80) go(i - 1);
-          setDrag(null);
-        }}
-        onPointerCancel={() => setDrag(null)}
+        {...swipe}
       >
         <Head card={card} />
         <div className="space-y-4 border-t border-line pt-4">
