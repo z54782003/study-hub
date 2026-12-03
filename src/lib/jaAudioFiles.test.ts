@@ -11,11 +11,13 @@ describe("audio file names", () => {
     expect(parseAudioFileName(n)).toMatchObject({ kind: "e1" });
     expect(parseAudioFileName("w-zz.mp3")).toBeNull();
   });
-  it("has no text for empty examples and 〜 words", () => {
+  it("has no text for empty examples and 〜 words without a kana reading", () => {
     expect(audioText("e2", src)).toBeNull();
     expect(audioText("e1", { ...src, ex1: "—" })).toBeNull();
     expect(audioText("e1", { ...src, ex1: " … " })).toBeNull();
-    expect(audioText("w", { ...src, word: "〜日" })).toBeNull();
+    expect(audioText("w", { ...src, word: "〜日", reading: "" })).toBeNull();
+    // 有假名讀音的 〜 字也產（2026-12-02）
+    expect(audioText("w", { ...src, word: "〜先", reading: "〜さき" })).not.toBeNull();
   });
   it("only uses files whose content still matches Notion", () => {
     const files = [

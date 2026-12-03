@@ -20,6 +20,8 @@ import {
   shapePitch,
   splitMoras,
   wordInput,
+  affixInput,
+  mergePhrases,
   type EnginePhrase,
 } from "./jaAudio";
 import { SPECIAL_WORDS, WORD_KANA_WORDS } from "./speech";
@@ -54,6 +56,14 @@ describe("words", () => {
     expect(wordInput("火（漢字）")).toBe("火");
     expect(wordInput("おかわり")).toBe("お代わり");
     expect(wordInput("〜日")).toBeNull();
+    // 帶〜的接尾詞送讀音的假名（〜先 → さき，不送漢字「先」以免唸成せん）
+    expect(affixInput("〜先", "〜さき")).toBe("さき");
+    expect(affixInput("〜月〜日", "〜がつ〜にち")).toBe("がつ、にち");
+    expect(affixInput("〜人", "〜にん／〜じん")).toBe("にん");
+    expect(affixInput("〜歳", "")).toBeNull();
+    const ph = (t: string, accent: number, pause = false) => ({ moras: [...t], accent, pause_mora: pause ? {} : null });
+    expect(mergePhrases([ph("ニ", 1), ph("チ", 1)]).map((p) => [p.moras.join(""), p.accent])).toEqual([["ニチ", 1]]);
+    expect(mergePhrases([ph("ガツ", 2, true), ph("ニ", 1), ph("チ", 1)]).map((p) => [p.moras.join(""), p.accent])).toEqual([["ガツ", 2], ["ニチ", 1]]);
   });
   it("counts readings", () => {
     expect(readingCount("なん／なに")).toBe(2);

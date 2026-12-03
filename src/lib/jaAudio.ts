@@ -137,7 +137,44 @@ export const WORD_VERDICT = {
   skip: "跳過（〜）",
 } as const;
 
-/** 送引擎的單字：拿掉（漢字）（な）這類註記和「・」；帶「〜」的不產（App 退回瀏覽器發音） */
+/**
+ * 帶「〜」的接尾詞、量詞、句型（〜先、〜人、〜が好きです）：送「讀音」的假名（拿掉〜），
+ * 不送漢字——單獨一個「先」引擎可能唸成せん。2026-12-02 以前這些不產音檔、用瀏覽器發音（使用者聽得出聲音不一樣）。
+ */
+export const isAffix = (word: string) => /[〜～~]/.test(word);
+export function affixInput(word: string, reading: string): string | null {
+  // 讀音的第一個寫法；前後的「〜」拿掉，中間的「〜」念成停頓（〜月〜日 → がつ、にち）
+  const first = reading
+    .replace(/[（(［\[][^）)］\]]*[）)］\]]/g, "")
+    .split(/[／/・,，、]/)
+    .map((x) => x.replace(/\s/g, ""))
+    .find((x) => x.replace(/[〜～~]/g, "")) ?? "";
+  const kana = first.replace(/^[〜～~]+|[〜～~]+$/g, "").replace(/[〜～~]+/g, "、");
+  // 讀音空白（只有漢字）就不產：單獨的漢字引擎可能唸錯
+  return /^[\u3040-\u30ffー、]+$/.test(kana) ? kana : null;
+}
+
+/**
+ * 引擎會把很短的詞切成好幾個重音句（にち → ニ／チ、によると → ニ／ヨルト），唸起來一段一段的。
+ * 帶「〜」的字：停頓（pause_mora）之間的重音句合成一個，重音用第一段的；之後再請引擎重算音高。
+ */
+export function mergePhrases<P extends { moras: unknown[]; accent: number; pause_mora?: unknown }>(phrases: P[]): P[] {
+  const out: P[] = [];
+  let cur: P | null = null;
+  for (const p of phrases) {
+    if (!cur) cur = { ...p, moras: [...p.moras] };
+    else cur.moras.push(...p.moras);
+    cur.pause_mora = p.pause_mora ?? null;
+    if (p.pause_mora) {
+      out.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** 送引擎的單字：拿掉（漢字）（な）這類註記和「・」；帶「〜」的另外走 affixInput */
 export function wordInput(word: string): string | null {
   if (/[〜～~]/.test(word)) return null;
   const t = word.replace(/[（(［\[][^）)］\]]*[）)］\]]/g, "").replace(/[・\s]/g, "");

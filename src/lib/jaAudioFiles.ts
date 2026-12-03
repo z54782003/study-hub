@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import type { AudioRef } from "./types";
 import { usageSpeechTexts } from "./usage";
+import { affixInput } from "./jaAudio";
 
 export type AudioKind = "w" | "e1" | "e2" | "u";
 /** 每頁最多一個的種類；搭配（u）一行一個，另外用 usageAudioTexts */
@@ -19,7 +20,8 @@ const sha1 = (s: string) => createHash("sha1").update(s).digest("hex");
 
 /** 這種音檔的文字；沒有就不產（例句2 空白、例句只有「—」這類符號、單字帶「〜」） */
 export function audioText(kind: SingleKind, src: AudioSource): string | null {
-  if (kind === "w") return /[〜～~]/.test(src.word) || !src.word.trim() ? null : JSON.stringify([src.word, src.reading, src.pitch]);
+  // 帶「〜」的字（〜先）也產：送讀音（affixInput），讀音沒有假名就不產
+  if (kind === "w") return !src.word.trim() || (/[〜～~]/.test(src.word) && !affixInput(src.word, src.reading)) ? null : JSON.stringify([src.word, src.reading, src.pitch]);
   const t = (kind === "e1" ? src.ex1 : src.ex2).trim();
   return /[\p{L}\p{N}]/u.test(t) ? t : null;
 }

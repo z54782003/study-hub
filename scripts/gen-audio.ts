@@ -51,6 +51,9 @@ import {
   shapePitch,
   WORD_VERDICT,
   wordInput,
+  affixInput,
+  isAffix,
+  mergePhrases,
   type EnginePhrase,
   type Seg,
 } from "../src/lib/jaAudio";
@@ -172,7 +175,8 @@ type Row = {
 
 /** 單字：引擎讀音、重音和「音標/假名」「聲調」不一致就用我的假名＋聲調（AquesTalk 風記法）合成 */
 async function makeWord(src: AudioSource, sp: Speaker, synth: boolean) {
-  const input = wordInput(src.word)!;
+  // 帶「〜」的（〜先）送讀音的假名
+  const input = isAffix(src.word) ? affixInput(src.word, src.reading)! : wordInput(src.word)!;
   const q = await audioQuery(input, sp);
   const plan = planWord(src, q.accent_phrases);
   let nota = "";
@@ -191,6 +195,8 @@ async function makeWord(src: AudioSource, sp: Speaker, synth: boolean) {
       }
     }
   }
+  // 帶「〜」的短詞：引擎切開的重音句合成一個（にち 不要唸成 ニ／チ）
+  if (isAffix(src.word) && !plan.override && q.accent_phrases.length > 1) q.accent_phrases = await moraData(mergePhrases(q.accent_phrases), sp);
   // 有聲調：照東京式重音把每拍拉成清楚的高低（引擎的起伏太弱，平板詞詞尾會往下滑）
   let contour = "";
   if (src.pitch !== null && q.accent_phrases.length === 1) {
@@ -423,7 +429,7 @@ async function run(notion: Client, lessons: string[], speakerName: string) {
     usageAudioTexts(src).forEach((t, i) => targets.push({ kind: "u", label: `${KIND_LABEL.u}${i + 1}`, text: t, name: audioFileName("u", contentHash("u", t), gen) }));
     const wanted = new Set(targets.map((t) => t.name));
     const base = { lesson, word: src.word, pageId: page.id, input: "", mine: "", engine: "", pitch: src.pitch === null ? "" : String(src.pitch), engineAccent: "", notation: "", contour: "", note: "", file: "" };
-    if (/[〜～~]/.test(src.word)) rows.push({ ...base, kind: "w", verdict: WORD_VERDICT.skip, status: "跳過（App 用瀏覽器發音）" });
+    if (isAffix(src.word) && !affixInput(src.word, src.reading)) rows.push({ ...base, kind: "w", verdict: WORD_VERDICT.skip, status: "跳過（讀音沒有假名，App 用瀏覽器發音）" });
 
     const uploads: { kind: AudioKind; name: string; id: string }[] = [];
     try {
