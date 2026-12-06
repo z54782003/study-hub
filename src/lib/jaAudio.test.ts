@@ -22,6 +22,8 @@ import {
   wordInput,
   affixInput,
   mergePhrases,
+  sentenceHasWord,
+  shapeWordInSentence,
   type EnginePhrase,
 } from "./jaAudio";
 import { SPECIAL_WORDS, WORD_KANA_WORDS } from "./speech";
@@ -215,5 +217,24 @@ describe("pitch shaping", () => {
     expect(shapePitch([5.6, 0, 5.9, 5.8], 0)).toEqual([5.9 - PITCH_RISE, 0, 5.9, 5.9]);
     expect(shapePitch([0, 0], 1)).toEqual([0, 0]);
     expect(contourText([5.6, 0, 5.9, 5.8], 0)).toBe("低無高高");
+  });
+});
+
+describe("單字在句子裡也塑形", () => {
+  it("只認照原樣出現的單字（拿掉振假名）", () => {
+    expect(sentenceHasWord("係（かかり）の人（ひと）", "係")).toBe(true);
+    expect(sentenceHasWord("食（た）べ物（もの）を食（た）べる", "食べる")).toBe(true);
+    expect(sentenceHasWord("雪（ゆき）が降（ふ）ります", "降る")).toBe(false);
+  });
+  it("係① 的那一句：カ高 カ低 リ低 ノ低；⓪ 助詞也高；不是開頭的句子不動", () => {
+    const ph = (t: string, p: number[]) => ({ moras: [...t].map((c, i) => ({ text: c, pitch: p[i] })) });
+    const s1 = [ph("エッ", [5.8, 0]), ph("カカリノ", [5.6, 5.9, 5.8, 5.7])];
+    expect(shapeWordInSentence(s1, "かかり", 1)).toBe(1);
+    expect(s1[0].moras.map((m) => m.pitch)).toEqual([5.8, 0]);
+    expect(s1[1].moras.map((m) => +m.pitch.toFixed(2))).toEqual([5.9, 5.6, 5.6, 5.6]);
+    const s2 = [ph("サカナオ", [5.6, 5.8, 5.8, 5.7])];
+    expect(shapeWordInSentence(s2, "さかな", 0)).toBe(1);
+    expect(s2[0].moras.map((m) => +m.pitch.toFixed(2))).toEqual([5.3, 5.8, 5.8, 5.8]);
+    expect(shapeWordInSentence([ph("オカカリ", [5, 5, 5, 5])], "かかり", 1)).toBe(0);
   });
 });

@@ -54,9 +54,13 @@ import {
   affixInput,
   isAffix,
   mergePhrases,
+  SENTENCE_SHAPE,
+  sentenceHasWord,
+  shapeWordInSentence,
   type EnginePhrase,
   type Seg,
 } from "../src/lib/jaAudio";
+import { readingKana } from "../src/lib/speech";
 import {
   AUDIO_KINDS,
   AUDIO_PROPERTY,
@@ -236,7 +240,7 @@ const digitOverride = (segs: Seg[], override: Set<number>) =>
 const segReading = (segs: Seg[]) => segs.map((s) => (s.kind === "ruby" ? s.reading : s.kind === "punct" ? "" : s.text)).join("");
 
 /** 例句：照「漢字（かな）」和讀音表比對引擎的讀音，不一致的詞改送讀音；語調用引擎預設 */
-async function makeSentence(text: string, sp: Speaker, synth: boolean) {
+async function makeSentence(text: string, sp: Speaker, synth: boolean, shape?: { kana: string; pitch: number }) {
   const segs = parseSentence(text);
   const q = await audioQuery(sentenceInput(segs), sp);
   let plan = planSentence(segs, q.accent_phrases);
@@ -253,7 +257,10 @@ async function makeSentence(text: string, sp: Speaker, synth: boolean) {
     }
   }
   const done = finishSentence(segs, plan, q2.accent_phrases);
+  // 卡片的單字照聲調塑形（係①「係の人」引擎會唸成低高低）；比對讀音用的是塑形前的，只改音高
+  const shaped = shape ? shapeWordInSentence(q2.accent_phrases as unknown as { moras: Mora[] }[], shape.kana, shape.pitch) : 0;
   return {
+    shaped,
     segs,
     done,
     engine: engineReading(q.accent_phrases) + (q2 !== q ? ` → ${engineReading(q2.accent_phrases)}` : ""),
@@ -393,6 +400,9 @@ async function run(notion: Client, lessons: string[], speakerName: string) {
   const genShaped = genHash({ ...settings, pitchShape: PITCH_SHAPE });
   // 聲調①（頭高）第一拍本來就是高，PITCH_SHAPE 2（第一拍的低改成 0.5）對它沒有影響：沿用第 1 版的檔，不重產
   const genShapedHead = genHash({ ...settings, pitchShape: 1 });
+  // 例句、搭配裡照原樣出現卡片單字、單字又有聲調的：那一段也塑形，檔名另外帶句子塑形的版本
+  const genSentence = genHash({ ...settings, pitchShape: PITCH_SHAPE, sentenceShape: SENTENCE_SHAPE });
+  const sentenceShaped = (src: AudioSource, t: string) => src.pitch !== null && sentenceHasWord(t, src.word);
   console.log(`語者：${sp.name}（style ${sp.id}），設定雜湊 ${gen}（有聲調的單字 ${genShaped}）${dry ? "，只比對不上傳" : ""}`);
 
   let stop = false;
@@ -424,9 +434,9 @@ async function run(notion: Client, lessons: string[], speakerName: string) {
     const targets: { kind: AudioKind; label: string; text: string; name: string }[] = [];
     for (const kind of AUDIO_KINDS) {
       const t = audioText(kind, src);
-      if (t) targets.push({ kind, label: KIND_LABEL[kind], text: t, name: audioFileName(kind, contentHash(kind, t), kind === "w" && src.pitch !== null ? (src.pitch === 1 ? genShapedHead : genShaped) : gen) });
+      if (t) targets.push({ kind, label: KIND_LABEL[kind], text: t, name: audioFileName(kind, contentHash(kind, t), kind === "w" ? (src.pitch === null ? gen : src.pitch === 1 ? genShapedHead : genShaped) : sentenceShaped(src, t) ? genSentence : gen) });
     }
-    usageAudioTexts(src).forEach((t, i) => targets.push({ kind: "u", label: `${KIND_LABEL.u}${i + 1}`, text: t, name: audioFileName("u", contentHash("u", t), gen) }));
+    usageAudioTexts(src).forEach((t, i) => targets.push({ kind: "u", label: `${KIND_LABEL.u}${i + 1}`, text: t, name: audioFileName("u", contentHash("u", t), sentenceShaped(src, t) ? genSentence : gen) }));
     const wanted = new Set(targets.map((t) => t.name));
     const base = { lesson, word: src.word, pageId: page.id, input: "", mine: "", engine: "", pitch: src.pitch === null ? "" : String(src.pitch), engineAccent: "", notation: "", contour: "", note: "", file: "" };
     if (isAffix(src.word) && !affixInput(src.word, src.reading)) rows.push({ ...base, kind: "w", verdict: WORD_VERDICT.skip, status: "跳過（讀音沒有假名，App 用瀏覽器發音）" });
@@ -454,8 +464,9 @@ async function run(notion: Client, lessons: string[], speakerName: string) {
               continue;
             }
           }
-          const r = await makeSentence(text, sp, !dry);
-          rows.push({ ...base, kind, label, input: r.input, mine: segReading(r.segs), engine: r.engine, verdict: r.done.verdict, note: r.done.note, file: dry ? "" : listen, status: dry ? "只比對" : "新產生" });
+          const shape = sentenceShaped(src, text) ? { kana: readingKana(src.reading, src.word), pitch: src.pitch! } : undefined;
+          const r = await makeSentence(text, sp, !dry, shape);
+          rows.push({ ...base, kind, label, input: r.input, mine: segReading(r.segs), engine: r.engine, contour: shape ? `單字塑形 ${r.shaped} 處` : "", verdict: r.done.verdict, note: r.done.note, file: dry ? "" : listen, status: dry ? "只比對" : "新產生" });
           for (const hit of keepOneHits(r.segs)) keepRows.push([lesson, src.word, label, hit, text, r.done.verdict, r.done.note, dry ? "" : listen]);
           if (r.wav) uploads.push({ kind, name, id: await save(notion, r.wav, name, listen) });
         }

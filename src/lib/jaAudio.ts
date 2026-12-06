@@ -120,6 +120,45 @@ export function shapePitch(pitches: number[], pitch: number): number[] {
   return pitches.map((p, i) => (p <= 0 ? p : hl[i] ? high : high - (i === 0 ? PITCH_RISE : PITCH_FALL)));
 }
 
+/**
+ * 例句、搭配裡卡片那個單字也照聲調塑形（2026-12-04）：引擎在句子裡的重音一樣很弱，
+ * 係①「係の人」實際唸成 カ低カ高リ低，跟單字音檔（カ高カ低リ低）不一樣。改了規則就把它加一。
+ */
+export const SENTENCE_SHAPE = 1;
+
+/** 句子拿掉振假名後，有沒有照原樣出現這個單字（動詞變化過的不算）；決定例句、搭配要不要塑形 */
+export function sentenceHasWord(sentence: string, word: string): boolean {
+  const w = wordInput(word);
+  if (!w) return false;
+  const plain = sentence.replace(/[（(][\u3040-\u30ffー・\s]+[）)]/g, "");
+  return plain.includes(w);
+}
+
+/**
+ * 句子裡開頭就是這個單字讀音的重音句：照聲調把那一句每拍設成高／低（後面接的助詞跟著單字的高低：
+ * ⓪ 平板助詞也高，核在詞尾或之前助詞低）。高＝這一句有聲拍裡最高的音。回傳改了幾處。
+ */
+export function shapeWordInSentence(phrases: { moras: { text: string; pitch: number }[] }[], kana: string, pitch: number): number {
+  const word = kanaMoras(kana);
+  if (!word.length) return 0;
+  let hits = 0;
+  for (const p of phrases) {
+    const ms = canonMoras(p.moras.map((m) => m.text));
+    if (ms.length < word.length || !word.every((m, i) => moraEq(m, ms[i]))) continue;
+    const voiced = p.moras.filter((m) => m.pitch > 0).map((m) => m.pitch);
+    if (!voiced.length) continue;
+    const high = Math.max(...voiced);
+    const core = pitch === 0 ? p.moras.length : pitch;
+    p.moras.forEach((m, i) => {
+      if (m.pitch <= 0) return;
+      const hi = i === 0 ? core === 1 : i < core;
+      m.pitch = hi ? high : high - (i === 0 ? PITCH_RISE : PITCH_FALL);
+    });
+    hits++;
+  }
+  return hits;
+}
+
 /** 報告用：每拍「高／低」，無聲的拍標「無」 */
 export const contourText = (pitches: number[], pitch: number) =>
   highMoras(pitches.length, pitch)
