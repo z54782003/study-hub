@@ -109,8 +109,8 @@ export type KanjiItem = {
   on: string;
   kun: string;
   meaning: string;
-  /** 例詞：詞｜讀音｜中文 */
-  examples: { word: string; reading: string; zh: string }[];
+  /** 例詞：詞｜讀音｜中文；audio＝預先產生的 VOICEVOX 音檔（沒有就用瀏覽器發音） */
+  examples: { word: string; reading: string; zh: string; audio?: AudioRef }[];
   hint: string;
   confusable: string;
   chapter: string | null;

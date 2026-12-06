@@ -18,7 +18,7 @@ import { EN_OTHER, EN_TOPICS, LESSON_COUNT, LEVELS } from "./reviewSource";
 import { findChildPages } from "./childPages";
 import { byRank, cleanQuery, matchingExamples, vocabCardHref } from "./lookup";
 import { bookOf, lessonNo, parseAnswers, type Book, type SpeakingSet } from "./speaking";
-import { AUDIO_PROPERTY, currentAudio, type AudioSource, type CurrentAudio } from "./jaAudioFiles";
+import { AUDIO_PROPERTY, currentAudio, kanjiExampleAudio, kanjiExampleKey, type AudioSource, type CurrentAudio } from "./jaAudioFiles";
 import { NOTE_REVIEW_OPTIONS } from "./noteReview";
 import { tedDoneChange } from "./tedLog";
 import { dayStats, monthEnd, shiftMonth, streak, type DayStat } from "./history";
@@ -399,6 +399,11 @@ export async function vocabAudioUrl(id: string, kind: string): Promise<string | 
   if (useMock()) return null;
   const p = await getPage(id);
   const source = p.parent.type === "data_source_id" ? p.parent.data_source_id.replace(/-/g, "") : "";
+  // 漢字庫的例詞（k-內容雜湊）
+  if (source === DS.kanji.replace(/-/g, "") && kind.startsWith("k-")) {
+    const examples = kanjiExamples(p);
+    return Object.values(kanjiExampleAudio(p.id, examples, files(p, AUDIO_PROPERTY))).find((a) => a.fallback.endsWith(`/${kind}`))?.url ?? null;
+  }
   if (source !== DS.vocab.replace(/-/g, "")) return null;
   const audio = vocabAudio(p);
   if (kind.startsWith("u-")) return Object.values(audio.u ?? {}).find((a) => a.fallback.endsWith(`/${kind}`))?.url ?? null;
@@ -480,23 +485,35 @@ export async function getReviewItems(s: ReviewSource): Promise<ReviewItem[]> {
 
 // ── 漢字 ────────────────────────────────────────────
 
-const toKanji = (p: Page): KanjiItem => ({
-  kind: "kanji",
-  id: p.id,
-  kanji: text(p, "漢字"),
-  on: text(p, "音読み"),
-  kun: text(p, "訓読み"),
-  meaning: text(p, "中文意思"),
-  examples: text(p, "例詞")
+/** 漢字庫的「例詞」欄：一行一個「詞｜讀音｜中文」 */
+const kanjiExamples = (p: Page) =>
+  text(p, "例詞")
     .split("\n")
     .map((l) => l.split("｜").map((x) => x.trim()))
     .filter((x) => x[0] && x.length >= 2)
-    .map(([word, reading, zh = ""]) => ({ word, reading, zh })),
-  hint: text(p, "字形提示"),
-  confusable: text(p, "易混淆"),
-  chapter: select(p, "章"),
-  status: select(p, "熟悉度"),
-});
+    .map(([word, reading, zh = ""]) => ({ word, reading, zh }));
+
+const toKanji = (p: Page): KanjiItem => {
+  const examples = kanjiExamples(p);
+  // 例詞的 VOICEVOX 音檔（漢字頁「發音檔」欄，2026-12-06 起）；詞或讀音改過就對不上，退回瀏覽器發音
+  const audio = kanjiExampleAudio(p.id, examples, files(p, AUDIO_PROPERTY));
+  return {
+    kind: "kanji",
+    id: p.id,
+    kanji: text(p, "漢字"),
+    on: text(p, "音読み"),
+    kun: text(p, "訓読み"),
+    meaning: text(p, "中文意思"),
+    examples: examples.map((e) => {
+      const a = audio[kanjiExampleKey(e.word, e.reading)];
+      return a ? { ...e, audio: a } : e;
+    }),
+    hint: text(p, "字形提示"),
+    confusable: text(p, "易混淆"),
+    chapter: select(p, "章"),
+    status: select(p, "熟悉度"),
+  };
+};
 
 const MOCK_KANJI: KanjiItem[] = [
   {

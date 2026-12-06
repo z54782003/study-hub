@@ -88,7 +88,7 @@ export default async function KanjiTablePage({ searchParams }: { searchParams: P
                   <li key={i} className="flex items-center gap-2">
                     <span className="font-medium">{e.word}</span>
                     <span className="text-muted">{e.reading}</span>
-                    <Speak text={speakableJa(e.reading, e.word)} />
+                    <Speak text={speakableJa(e.reading, e.word)} audio={e.audio} />
                     <span className="ml-auto text-right" lang="zh-Hant">
                       {e.zh}
                     </span>

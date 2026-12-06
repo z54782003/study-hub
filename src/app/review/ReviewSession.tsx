@@ -911,7 +911,7 @@ export function KanjiDetail({ item }: { item: KanjiItem }) {
             <li key={i} className="flex items-center gap-2 py-1">
               <span className="font-semibold">{e.word}</span>
               <span className="text-muted">{e.reading}</span>
-              <Speak text={speakableJa(e.reading, e.word)} />
+              <Speak text={speakableJa(e.reading, e.word)} audio={e.audio} />
               <span className="ml-auto text-right" lang="zh-Hant">
                 {e.zh}
               </span>

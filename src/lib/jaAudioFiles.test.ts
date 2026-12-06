@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audioFileName, audioText, contentHash, currentAudio, genHash, parseAudioFileName, usageAudioTexts, type AudioSource } from "./jaAudioFiles";
+import { audioFileName, audioText, contentHash, currentAudio, genHash, kanjiExampleAudio, kanjiExampleKey, kanjiExampleText, parseAudioFileName, usageAudioTexts, type AudioSource } from "./jaAudioFiles";
 
 const src: AudioSource = { word: "速い", reading: "はやい", pitch: 2, ex1: "新幹線（しんかんせん）が速（はや）いです。", ex2: "", usage: "" };
 const nameFor = (kind: "w" | "e1" | "e2", s = src) => audioFileName(kind, contentHash(kind, audioText(kind, s)!), genHash({ speaker: "x" }));
@@ -44,5 +44,23 @@ describe("audio file names", () => {
     const a = currentAudio("pid", withUsage, files);
     expect(Object.keys(a)).toEqual(["u"]);
     expect(a.u).toEqual({ "遅（おそ）い": { url: "https://n/u1", expires: null, fallback: `/api/vocab-audio/pid/u-${contentHash("u", "遅（おそ）い")}` } });
+  });
+});
+
+describe("漢字例詞的音檔", () => {
+  it("只用詞和讀音都對得上的檔", () => {
+    const examples = [
+      { word: "本当", reading: "ほんとう" },
+      { word: "当たります", reading: "あたります" },
+    ];
+    const name = (w: string, r: string) => audioFileName("k", contentHash("k", kanjiExampleText(w, r)), "abcdef");
+    const files = [
+      { name: name("本当", "ほんとう"), url: "https://n/1", expires: null },
+      { name: name("当たります", "あたる"), url: "https://n/2", expires: null },
+      { name: nameFor("w"), url: "https://n/w", expires: null },
+    ];
+    const audio = kanjiExampleAudio("pid", examples, files);
+    expect(Object.keys(audio)).toEqual([kanjiExampleKey("本当", "ほんとう")]);
+    expect(audio[kanjiExampleKey("本当", "ほんとう")].fallback).toMatch(/^\/api\/vocab-audio\/pid\/k-[0-9a-f]{8}$/);
   });
 });
