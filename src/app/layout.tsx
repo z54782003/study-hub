@@ -35,7 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="zh-Hant" className={notoTC.variable}>
       <body className="min-h-dvh font-sans antialiased">
         <OfflineBanner />
-        <main className="mx-auto max-w-xl px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-28 md:max-w-[760px]">
+        <main className="mx-auto max-w-xl px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-[calc(10rem+env(safe-area-inset-bottom))] md:max-w-[760px]">
           {children}
         </main>
         <BottomNav />

@@ -1,4 +1,5 @@
 // Life Planner 📅 Tasks（學習以外的 Area）的純邏輯；讀寫 Notion 在 tasksData.ts。
+import { isDay } from "./dates";
 
 /** 學習類已經放在今日頁「有空再做」，待辦卡只放其他的 */
 export const LEARNING_AREAS = ["🇯🇵 Japanese", "📚 Learning"];
@@ -19,7 +20,6 @@ export type PlannerTask = {
 
 export type NewTask = { title: string; area: string; due: string | null; priority: string | null };
 
-const isDay = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 export function parseNewTask(body: unknown): NewTask | string {
   if (!body || typeof body !== "object") return "格式不對";

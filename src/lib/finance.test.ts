@@ -87,3 +87,12 @@ describe("帳單提醒", () => {
     expect(dueStatements(list, "2026-11-29").map((x) => x.id)).toEqual(["d", "b"]);
   });
 });
+
+describe("parseTxnInput: 真實日期", () => {
+  const ok = { amount: 100, currency: "JPY", type: "Expense", date: "2026-11-29" };
+  it("rejects 2026-02-30 and 2026-13-01", () => {
+    expect(parseTxnInput({ ...ok, date: "2026-02-30" })).toBe("日期不對");
+    expect(parseTxnInput({ ...ok, date: "2026-13-01" })).toBe("日期不對");
+    expect(parseTxnInput({ ...ok, date: "2028-02-29" })).toMatchObject({ date: "2028-02-29" });
+  });
+});

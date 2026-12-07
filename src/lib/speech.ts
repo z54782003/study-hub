@@ -119,6 +119,8 @@ export function fixPrefixReading(text: string): string {
 
 export function stripReadings(text: string, keep = ""): string {
   text = fixPrefixReading(text);
+  // 拆不開的數字＋漢字（10日（とおか）、2人（ふたり））：讀音已含數字，把前面的數字一起吃掉，不然會多唸「じゅう」
+  text = text.replace(/[0-9０-９]+(?=[日人歳才][（(](?:とおか|ついたち|ふつか|みっか|よっか|いつか|むいか|なのか|ようか|ここのか|はつか|ひとり|ふたり|はたち)[）)])/g, "");
   // 例句裡的單字本身：單字按鈕照寫的唸，例句也照寫的唸，兩邊才一致（たこ焼（や）き → たこ焼き）
   if (keep) {
     const pattern = [...keep].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + (/[\u4e00-\u9fff々]/.test(c) ? "(?:[（(][\u3040-\u30ffー・\\s]+[）)])?" : "")).join("");

@@ -34,7 +34,7 @@ export function CategoryPicker({ txnId, categories }: { txnId: string; categorie
             setBusy(false);
           }
         }}
-        className="h-10 max-w-40 rounded-lg border border-line bg-bg px-2 text-sm"
+        className="h-10 max-w-40 rounded-lg border border-line bg-bg px-2 text-base"
       >
         <option value="">選類別…</option>
         {categories.map((c) => (

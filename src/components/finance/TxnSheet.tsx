@@ -43,6 +43,8 @@ export function TxnSheetHost() {
       const data = await r.json();
       if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`);
       setMeta(data);
+      // 第一次讀失敗時表單的日期、付款方式是空的：補上
+      setForm((f) => (f.date ? f : { ...f, date: data.today, payment: f.payment || (data.lastPayment ?? "") }));
       return data as Meta;
     } catch (e) {
       setMetaError(e instanceof Error ? e.message : String(e));

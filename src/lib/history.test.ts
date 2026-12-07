@@ -80,3 +80,11 @@ describe("monthEnd", () => {
     expect(monthEnd("2028-02")).toBe("2028-02-29");
   });
 });
+
+describe("monthGrid: 不合法的月份", () => {
+  it("returns an empty grid instead of throwing", () => {
+    expect(monthGrid("2026-00", "2026-10-27", {})).toEqual([]);
+    expect(monthGrid("2026-13", "2026-10-27", {})).toEqual([]);
+    expect(monthGrid("abc", "2026-10-27", {})).toEqual([]);
+  });
+});

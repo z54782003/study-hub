@@ -13,9 +13,12 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
   const [error, setError] = useState<string | null>(null);
   // 一次只送一個請求（第一次會建新的日記頁，同時送兩個會建出兩筆）
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** 還在排隊／送出的請求數（全部送完才顯示「已存」） */
+  const inflight = useRef(0);
 
   const send = (patch: JournalPatch, onDone?: (ok: boolean) => void) => {
     setState("saving");
+    inflight.current++;
     queue.current = queue.current.then(async () => {
       try {
         const r = await fetch("/api/journal", {
@@ -27,10 +30,12 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
         if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`);
         // 只拿伺服器的 id、網址、自動打勾的結果，畫面上打的字不要被舊的蓋掉
         setEntry((e) => ({ ...e, id: data.entry.id, url: data.entry.url, habits: { ...e.habits, "✍🏻 Journal": data.entry.habits["✍🏻 Journal"] } }));
-        setState("saved");
+        inflight.current--;
+        if (inflight.current === 0) setState("saved");
         setError(null);
         onDone?.(true);
       } catch (e) {
+        inflight.current--;
         setState("error");
         setError(e instanceof Error ? e.message : String(e));
         onDone?.(false);
@@ -39,8 +44,19 @@ export function JournalCard({ initial, past }: { initial: JournalEntry; past: bo
   };
 
   const change = (patch: JournalPatch) => {
+    const prev = entry as unknown as Record<string, unknown>;
     setEntry((e) => ({ ...e, ...patch, habits: { ...e.habits, ...patch.habits } }));
-    send(patch);
+    // 存失敗就把這次改的欄位還原，畫面不會看起來已經做到了
+    send(patch, (ok) => {
+      if (ok) return;
+      setEntry((e) => {
+        const back: Record<string, unknown> = { ...e };
+        for (const k of Object.keys(patch)) if (k !== "habits") back[k] = prev[k];
+        const habits = { ...e.habits };
+        for (const k of Object.keys(patch.habits ?? {})) habits[k] = entry.habits[k];
+        return { ...(back as unknown as JournalEntry), habits };
+      });
+    });
   };
   const dirty = entry.highlight !== savedText;
   const submit = () => {

@@ -21,6 +21,7 @@ type Sorts = QueryDataSourceParameters["sorts"];
 /**
  * properties：只讀這幾個欄位（名稱）。大量頁面只要一兩欄時一定要給——
  * 單字庫 2000 筆讀全部欄位要 40 秒，只讀兩欄 9 秒。
+ * max 預設 500，超過會被截斷（不報錯）：「應該全讀」的呼叫要給夠大的 max。
  */
 export async function queryAll(dataSourceId: string, filter?: Filter, sorts?: Sorts, max = 500, properties?: string[]): Promise<Page[]> {
   const pages: Page[] = [];
@@ -37,7 +38,7 @@ export async function queryAll(dataSourceId: string, filter?: Filter, sorts?: So
     for (const r of res.results) if (isFullPage(r)) pages.push(r);
     cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
   } while (cursor && pages.length < max);
-  return pages;
+  return pages.slice(0, max); // max 不是 100 的倍數時最後一頁會多讀
 }
 
 export async function getPage(id: string): Promise<Page> {

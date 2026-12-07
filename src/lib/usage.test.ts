@@ -155,3 +155,13 @@ describe("usageSpeechTexts", () => {
     expect(usageSpeechTexts("・搭配：V＋やすい：容易V")).toEqual([]);
   });
 });
+
+describe("usageSpeech: 〜た 開頭的詞", () => {
+  it("speaks 〜たびに／〜たくさん／〜ために, still skips 〜た／〜たい endings", () => {
+    expect(usageSpeech("〜たびに")).toBe("たびに");
+    expect(usageSpeech("〜たくさん")).toBe("たくさん");
+    expect(usageSpeech("〜ために")).toBe("ために");
+    expect(usageSpeech("〜たい")).toBe("");
+    expect(usageSpeech("〜た")).toBe("");
+  });
+});

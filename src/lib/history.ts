@@ -1,5 +1,5 @@
 // 紀錄頁：作答熱度圖與連續天數
-import { addDays, weekday } from "./dates";
+import { addDays, isMonth, weekday } from "./dates";
 
 export type DayCell = { day: string; count: number; future: boolean };
 
@@ -37,6 +37,7 @@ export function level(count: number): number {
 
 /** 月曆格子：一列一週（週一在前），前後補 null；month 是 "YYYY-MM" */
 export function monthGrid(month: string, today: string, counts: Record<string, number>): (DayCell | null)[][] {
+  if (!isMonth(month)) return [];
   const first = `${month}-01`;
   const [y, m] = month.split("-").map(Number);
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();

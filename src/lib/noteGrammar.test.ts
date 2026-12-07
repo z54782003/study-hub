@@ -56,6 +56,22 @@ describe("class note grammar", () => {
   });
 });
 
+describe("dialogue-style examples", () => {
+  it("keeps A：／B： lines under 例： as examples", () => {
+    const g = parseNoteGrammar([
+      p("heading_2", "文法"),
+      p("paragraph", "① 〜ために"),
+      p("bulleted_list_item", "句型：V＋ために"),
+      p("bulleted_list_item", "例："),
+      p("bulleted_list_item", "A：日本へ行くために貯金しています。"),
+      p("bulleted_list_item", "B：いいですね。"),
+      p("bulleted_list_item", "⚠️易錯：ために ≠ ように"),
+    ]);
+    expect(g[0].examples.map((e) => text(e.ja))).toEqual(["A：日本へ行くために貯金しています。", "B：いいですね。"]);
+    expect(g[0].mistakes).toHaveLength(1);
+  });
+});
+
 describe("keyPoints", () => {
   it("keeps the bold parts of each line and skips one- or two-character highlights", () => {
     const lines = [segs("接續：「ん」前面接", ["普通形"], "。", ["な形容詞要把「だ」→「な」"], "（病気", ["な"], "んですが）。"), segs("沒有粗體的一行"), segs("①", ["×広いと → ○広くて"], "。")];

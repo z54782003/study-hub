@@ -47,6 +47,26 @@ async function findPage(day: string): Promise<Page | null> {
   return found[0] ?? null;
 }
 
+// 同一實例內「查再建」去重：同一天同時來好幾個寫入，只建一頁
+const inflight = new Map<string, Promise<Page>>();
+
+/** 取得那天的日記頁（最早建的）；沒有就建一筆（標題 2026/11/29、Source＝Manual 跟 Notion 範本一樣） */
+export async function getOrCreateJournalPage(day: string): Promise<Page> {
+  const running = inflight.get(day);
+  if (running) return running;
+  const p = (async () => {
+    const found = await findPage(day);
+    if (found) return found;
+    const created = await notion().pages.create({
+      parent: { type: "data_source_id", data_source_id: DS.journal },
+      properties: { Title: w.title(day.replaceAll("-", "/")), Date: w.date(day), Source: w.select("Manual") } as never,
+    });
+    return getPage(created.id);
+  })().finally(() => inflight.delete(day));
+  inflight.set(day, p);
+  return p;
+}
+
 export async function getJournal(day: string): Promise<JournalEntry> {
   if (useMock()) {
     mockSeed(day);
@@ -86,7 +106,7 @@ function patchProps(patch: JournalPatch): Record<string, unknown> {
   return props;
 }
 
-/** 改那一天的日記；還沒有就建一筆（標題 2026/11/29、Source＝Manual 跟 Notion 範本一樣） */
+/** 改那一天的日記；還沒有就建一筆 */
 export async function saveJournal(day: string, patch: JournalPatch): Promise<JournalEntry> {
   if (useMock()) {
     const e = await getJournal(day);
@@ -95,30 +115,30 @@ export async function saveJournal(day: string, patch: JournalPatch): Promise<Jou
     mockEntries.set(day, next);
     return next;
   }
-  const page = await findPage(day);
-  const entry = page ? toEntry(page) : emptyEntry(day);
-  const props = patchProps(withAutoJournal(patch, entry));
-  if (page) {
-    await updatePage(page.id, props);
-    return toEntry(await getPage(page.id));
-  }
-  const created = await notion().pages.create({
-    parent: { type: "data_source_id", data_source_id: DS.journal },
-    properties: { Title: w.title(day.replaceAll("-", "/")), Date: w.date(day), Source: w.select("Manual"), ...props } as never,
-  });
-  return toEntry(await getPage(created.id));
+  const page = await getOrCreateJournalPage(day);
+  const props = patchProps(withAutoJournal(patch, toEntry(page)));
+  await updatePage(page.id, props);
+  return toEntry(await getPage(page.id));
 }
 
 /** App 自動勾的習慣（TED 播完 → 🎧 TED） */
 export async function tickJournal(day: string, key: "🎧 TED" | "🇯🇵 Class Review"): Promise<void> {
   if (useMock()) return;
-  const page = await findPage(day);
-  if (page && checkbox(page, key)) return;
-  if (page) return updatePage(page.id, { [key]: w.checkbox(true) });
-  await notion().pages.create({
-    parent: { type: "data_source_id", data_source_id: DS.journal },
-    properties: { Title: w.title(day.replaceAll("-", "/")), Date: w.date(day), [key]: w.checkbox(true) } as never,
+  const page = await getOrCreateJournalPage(day);
+  if (checkbox(page, key)) return;
+  await updatePage(page.id, { [key]: w.checkbox(true) });
+}
+
+/** 複習結束：勾 🇯🇵 Class Review，並把時數加進 Study hours（同一天的更新排隊，避免連點漏加） */
+let studyChain: Promise<unknown> = Promise.resolve();
+export function addStudyHours(day: string, minutes: number): Promise<void> {
+  const run = studyChain.then(async () => {
+    const page = await getOrCreateJournalPage(day);
+    const hours = Math.round(((numOrNull(page, "Study hours") ?? 0) + minutes / 60) * 10) / 10;
+    await updatePage(page.id, { "🇯🇵 Class Review": w.checkbox(true), "Study hours": w.number(hours) });
   });
+  studyChain = run.catch(() => {});
+  return run;
 }
 
 /** 健康 App（iPhone 捷徑）：睡眠、步數寫進那天的日記，沒有就建一筆 */
@@ -132,14 +152,7 @@ export async function saveHealth(h: HealthPatch): Promise<JournalEntry> {
     mockEntries.set(h.date, next);
     return next;
   }
-  const page = await findPage(h.date);
-  if (page) {
-    await updatePage(page.id, props);
-    return toEntry(await getPage(page.id));
-  }
-  const created = await notion().pages.create({
-    parent: { type: "data_source_id", data_source_id: DS.journal },
-    properties: { Title: w.title(h.date.replaceAll("-", "/")), Date: w.date(h.date), Source: w.select("Manual"), ...props } as never,
-  });
-  return toEntry(await getPage(created.id));
+  const page = await getOrCreateJournalPage(h.date);
+  await updatePage(page.id, props);
+  return toEntry(await getPage(page.id));
 }

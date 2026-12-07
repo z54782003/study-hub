@@ -72,3 +72,11 @@ describe("睡眠送秒", () => {
     expect(parseHealth({ sleep: 26100 }, "2026-11-29")).toEqual({ date: "2026-11-29", sleep: 7.3 });
   });
 });
+
+describe("真實日期檢查", () => {
+  it("rejects dates that only look like dates", () => {
+    expect(parseHealth({ date: "2026-02-30", sleep: 7 }, "2026-11-29")).not.toMatchObject({ date: "2026-02-30" });
+    expect(typeof parseJournalPatch({ date: "2026-13-01", mood: null })).toBe("string");
+    expect(typeof parseJournalPatch({ date: "2026-02-30" })).toBe("string");
+  });
+});

@@ -214,8 +214,8 @@ export const GRAMMAR_ORDER = [
 
 export const NHK_EASY_URL = "https://www3.nhk.or.jp/news/easy/";
 
-// 漢字庫「章」的選項（HSJⅠ 0–9章、HSJⅡ 1–8章）
+// 漢字庫「章」的選項（HSJⅠ 0–9章、HSJⅡ 1–18章）
 export const KANJI_CHAPTERS = [
   ...Array.from({ length: 10 }, (_, i) => `HSJⅠ ${i}章`),
-  ...Array.from({ length: 8 }, (_, i) => `HSJⅡ ${i + 1}章`),
+  ...Array.from({ length: 18 }, (_, i) => `HSJⅡ ${i + 1}章`),
 ];

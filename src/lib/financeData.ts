@@ -1,5 +1,5 @@
 import "server-only";
-import { revalidateTag, unstable_cache } from "next/cache";
+import { unstable_cache } from "next/cache";
 import { DS } from "./config";
 import { addDays } from "./dates";
 import { categoryMemory, lastPayment, recentCategoryIds, toJpy, type Category, type CategoryKind, type NewTxn, type Statement, type Txn } from "./finance";
@@ -168,15 +168,18 @@ export async function getTxnFormMeta(): Promise<TxnFormMeta> {
 /** 還沒繳的帳單＋最近 3 期（已繳的也列，看得到 Check） */
 export async function getStatements(): Promise<Statement[]> {
   if (useMock()) return MOCK_STATEMENTS;
-  const pages = await queryAll(DS.statements, undefined, [{ property: "Due date", direction: "descending" }], 12);
-  const list = pages.map(toStatement);
-  const unpaid = list.filter((s) => !s.paid);
-  return [...unpaid, ...list.filter((s) => s.paid).slice(0, 3)];
+  const byDue = [{ property: "Due date" as const, direction: "descending" as const }];
+  // 未繳另外查，才不會因為不在最近 12 筆裡就漏掉提醒
+  const [unpaidPages, recentPages] = await Promise.all([
+    queryAll(DS.statements, { property: "Paid", checkbox: { equals: false } }, byDue, 100),
+    queryAll(DS.statements, undefined, byDue, 12),
+  ]);
+  const unpaid = unpaidPages.map(toStatement).filter((s) => !s.paid);
+  const paid = recentPages.map(toStatement).filter((s) => s.paid).slice(0, 3);
+  return [...unpaid, ...paid];
 }
 
 // ── 寫 ──────────────────────────────────────────
-
-const touched = () => revalidateTag("finance-categories");
 
 export async function addTxn(t: NewTxn): Promise<Txn> {
   if (useMock()) {
@@ -188,7 +191,6 @@ export async function addTxn(t: NewTxn): Promise<Txn> {
     parent: { type: "data_source_id", data_source_id: DS.transactions },
     properties: { ...txnProps(t), Source: w.select("App") } as never,
   });
-  touched();
   return toTxn(await getPage(created.id));
 }
 
@@ -208,7 +210,6 @@ export async function updateTxn(id: string, t: NewTxn): Promise<void> {
   }
   await assertTxn(id);
   await updatePage(id, txnProps(t));
-  touched();
 }
 
 /** 待分類：只補類別 */
@@ -220,7 +221,6 @@ export async function setTxnCategory(id: string, categoryId: string): Promise<vo
   }
   await assertTxn(id);
   await updatePage(id, { Category: w.relation([categoryId]) });
-  touched();
 }
 
 export async function setStatementPaid(id: string, paid: boolean): Promise<void> {

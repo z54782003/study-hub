@@ -1,5 +1,6 @@
 // 日記（Life Planner 的 📔 Journal）的純邏輯；讀寫 Notion 在 journalData.ts。
 import type { EmoName } from "@/components/Emo";
+import { isDay } from "./dates";
 
 /** 自己勾的習慣（Notion 欄位名稱 → 顯示名稱） */
 export const HABITS = [
@@ -61,7 +62,6 @@ export type JournalPatch = {
   habits?: Record<string, boolean>;
 };
 
-const isDay = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /** API 收到的修改；不合法回傳錯誤訊息。自動勾的習慣（日文複習、TED）不能從這裡改。 */
 export function parseJournalPatch(body: unknown): { date: string; patch: JournalPatch } | string {

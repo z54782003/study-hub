@@ -33,3 +33,22 @@ describe("sameAsChinese", () => {
     expect(recallQuestion(v, "meaning").ask).toBe("寫出讀音（平假名）");
   });
 });
+
+describe("recallMode default day", () => {
+  it("is stable within a JST day and uses the JST date (not UTC)", async () => {
+    const { vi } = await import("vitest");
+    vi.useFakeTimers();
+    try {
+      // JST 2026-12-07 08:30（UTC 還是 12-06 23:30）與 JST 12-07 23:00（UTC 12-07 14:00）同一天
+      vi.setSystemTime(new Date("2026-12-06T23:30:00Z"));
+      const a = recallMode("abc");
+      vi.setSystemTime(new Date("2026-12-07T14:00:00Z"));
+      expect(recallMode("abc")).toBe(a);
+      // JST 12-08 00:30 換日
+      vi.setSystemTime(new Date("2026-12-07T15:30:00Z"));
+      expect(recallMode("abc")).not.toBe(a);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

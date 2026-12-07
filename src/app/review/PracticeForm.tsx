@@ -127,6 +127,8 @@ export function PracticeForm({
   };
 
   const vocabLessons = Array.from({ length: LESSON_COUNT }, (_, i) => i + 1).filter((n) => vocabCounts[`${level} L${n}`]);
+  // 動詞の形、題庫最多 30 題：從別的分頁帶來 50 時照 30 算
+  const countEff = type === "動詞の形" || type === "題庫" ? Math.min(count, 30) : count;
   const vocabTotal = (picked.length ? picked : vocabLessons).reduce((s, n) => s + (vocabCounts[`${level} L${n}`] ?? 0), 0);
   const bankLessons = noteLessons[level] ?? [];
   // 從題庫分頁切過來時 picked 可能是別的課號，只留ビジネス有的課
@@ -134,14 +136,14 @@ export function PracticeForm({
 
   const href =
     type === "漢字"
-      ? `/review/session?${sourceQuery({ src: "kanji", chapters, count })}`
+      ? `/review/session?${sourceQuery({ src: "kanji", chapters, count: countEff })}`
       : type === "動詞の形"
-      ? `/review/session?${sourceQuery({ src: "verb", forms: verbForms, groups, judge, count })}`
+      ? `/review/session?${sourceQuery({ src: "verb", forms: verbForms, groups, judge, count: countEff })}`
       : type === "題庫"
-      ? `/review/session?${sourceQuery({ src: "bank", level, lessons: picked, qtype, scope, count })}`
+      ? `/review/session?${sourceQuery({ src: "bank", level, lessons: picked, qtype, scope, count: countEff })}`
       : type === "ビジネス"
-      ? `/review/session?${sourceQuery({ src: "bank", level: null, lessons: [], qtype, scope, count, biz: bizPicked })}`
-      : `/review/session?${sourceQuery({ src: "vocab", lang, level: lang === "ja" ? level : null, lessons: lang === "ja" ? picked : [], count, qmode })}`;
+      ? `/review/session?${sourceQuery({ src: "bank", level: null, lessons: [], qtype, scope, count: countEff, biz: bizPicked })}`
+      : `/review/session?${sourceQuery({ src: "vocab", lang, level: lang === "ja" ? level : null, lessons: lang === "ja" ? picked : [], count: countEff, qmode })}`;
   const soon = SOON[type];
   // 看得出來沒有題目的條件：按鈕停用並說明（題庫、動詞要開始後才知道）
   const empty =
@@ -153,7 +155,7 @@ export function PracticeForm({
   );
   const countField = (options: readonly number[], unit: string) => (
     <Field title="題數">
-      <Chips options={options} value={[count]} onToggle={setCount} label={(n) => `${n} ${unit}`} />
+      <Chips options={options} value={[countEff]} onToggle={setCount} label={(n) => `${n} ${unit}`} />
     </Field>
   );
 

@@ -177,3 +177,28 @@ describe("沒有這個形的動詞（2026-11-29 掃描）", () => {
     expect(formsFor(v("できる", "できる", "一段"), ["可能", "ない", "て"])).toEqual(["ない", "て"]);
   });
 });
+
+describe("尊敬動詞：同音動詞不會拿到別人的特別形", () => {
+  const sp = (dict: string, reading: string, cls: VerbClass) => conjugate(v(dict, reading, cls), "尊敬");
+  it("only the right kanji spelling gets the special form", () => {
+    expect(sp("切る", "きる", "五段")).toBeNull();
+    expect(sp("要る", "いる", "五段")).toBeNull();
+    expect(sp("練る", "ねる", "一段")).toBeNull();
+    expect(sp("繰る", "くる", "五段")).toBeNull();
+    expect(sp("射る", "いる", "一段")).toBeNull();
+    expect(sp("着る", "きる", "一段")?.word).toBe("お召しになる");
+    expect(sp("行く", "いく", "五段")?.word).toBe("いらっしゃる");
+    expect(sp("居る", "いる", "一段")?.word).toBe("いらっしゃる");
+    expect(sp("寝る", "ねる", "一段")?.word).toBe("お休みになる");
+  });
+  it("kana-only dictionary forms fall back to the reading", () => {
+    expect(sp("いる", "いる", "一段")?.word).toBe("いらっしゃる");
+    expect(sp("ねる", "ねる", "一段")?.word).toBe("お休みになる");
+  });
+  it("formsFor follows", () => {
+    expect(formsFor(v("切る", "きる", "五段"), ["尊敬", "ます"])).toEqual(["ます"]);
+    expect(formsFor(v("要る", "いる", "五段"), ["尊敬", "ます"])).not.toContain("尊敬");
+    expect(formsFor(v("着る", "きる", "一段"), ["尊敬", "ます"])).toContain("尊敬");
+    expect(formsFor(v("行く", "いく", "五段"), ["尊敬"])).toEqual(["尊敬"]);
+  });
+});

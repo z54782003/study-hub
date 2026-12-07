@@ -98,3 +98,16 @@ describe("stripReadings", () => {
     expect(stripReadings("駅（東口）で会いましょう。")).toBe("駅（東口）で会いましょう。");
   });
 });
+
+describe("stripReadings: 數字連讀音", () => {
+  it("drops the digits when the reading already contains them", () => {
+    expect(stripReadings("10日（とおか）です")).toBe("とおかです");
+    expect(stripReadings("1日（ついたち）")).toBe("ついたち");
+    expect(stripReadings("2人（ふたり）で")).toBe("ふたりで");
+    expect(stripReadings("20歳（はたち）")).toBe("ハタチ");
+  });
+  it("keeps the digits when only the kanji is annotated", () => {
+    expect(stripReadings("5冊（さつ）")).toContain("5");
+    expect(stripReadings("3日（か）")).toContain("3");
+  });
+});

@@ -23,6 +23,17 @@ type Pending = { item: ReviewItem; correct: boolean; answer?: string; method?: G
 type Sync = { pending: number; failed: Pending[] };
 type SavedProgress = { items: ReviewItem[]; index: number; results: Result[]; startedAt: number; savedAt: number };
 
+const FAILED_KEY = "review-failed";
+
+/** 不會連點誤觸：換題（或換步驟）後 0.7 秒內的「不會」不算 */
+function useTapGuard(key: unknown = 0, ms = 700) {
+  const t = useRef(Date.now());
+  useEffect(() => {
+    t.current = Date.now();
+  }, [key]);
+  return () => Date.now() - t.current > ms;
+}
+
 const KIND_LABEL: Record<ReviewItem["kind"], string> = { quiz: "題庫", n3: "N3 單字", grammar: "文型", vocab: "單字", verb: "動詞の形", kanji: "漢字" };
 
 /** 動詞題的題目與正確答案（寫進作答紀錄用） */
@@ -76,7 +87,8 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
           setItems(saved.items);
           setIndex(saved.index);
           setResults(saved.results);
-          startedAt.current = saved.startedAt;
+          // 學習時數只算這次開啟之後（中間關掉的空白不算）
+          startedAt.current = Date.now();
           return;
         }
       } catch {}
@@ -103,6 +115,23 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
     } catch {}
   }, [items, index, results, saveKey]);
 
+  // 寫回失敗的作答存在這台裝置：重新整理、關掉 App 再回來還在，可以重試
+  const failedLoaded = useRef(false);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FAILED_KEY) ?? "[]") as Pending[];
+      if (Array.isArray(saved) && saved.length) setSync((s) => ({ ...s, failed: [...saved, ...s.failed] }));
+    } catch {}
+    failedLoaded.current = true;
+  }, []);
+  useEffect(() => {
+    if (!failedLoaded.current) return;
+    try {
+      if (sync.failed.length) localStorage.setItem(FAILED_KEY, JSON.stringify(sync.failed));
+      else localStorage.removeItem(FAILED_KEY);
+    } catch {}
+  }, [sync.failed]);
+
   const startOver = () => {
     try {
       localStorage.removeItem(saveKey);
@@ -118,11 +147,20 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
       .catch(() => setSync((s) => ({ pending: s.pending - 1, failed: [...s.failed, p] })));
   }, []);
 
-  const retryFailed = () => {
-    const failed = sync.failed;
+  const failedRef = useRef(sync.failed);
+  failedRef.current = sync.failed;
+  const retryFailed = useCallback(() => {
+    const failed = failedRef.current;
+    if (!failed.length) return;
+    failedRef.current = [];
     setSync((s) => ({ ...s, failed: [] }));
     failed.forEach(send);
-  };
+  }, [send]);
+  // 網路恢復就自動重送
+  useEffect(() => {
+    window.addEventListener("online", retryFailed);
+    return () => window.removeEventListener("online", retryFailed);
+  }, [retryFailed]);
 
   const next = (p: Pending) => {
     setResults((r) => [...r, { item: p.item, correct: p.correct, answer: p.answer }]);
@@ -343,7 +381,8 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
     }
   };
 
-  const giveUp = () => setResult({ correct: false, method: "自評", feedback: "", suggestion: "" });
+  const tapOk = useTapGuard();
+  const giveUp = () => tapOk() && setResult({ correct: false, method: "自評", feedback: "", suggestion: "" });
 
   const finalCorrect = override ?? result?.correct ?? null;
   const finish = (correct: boolean) =>
@@ -367,7 +406,7 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
   // 選擇題：點完先看對錯，0.8 秒後才出現「下一題」，避免連點跳過
   const [nextReady, setNextReady] = useState(false);
   useEffect(() => {
-    if (!result || !choices) return;
+    if (!result) return;
     const t = setTimeout(() => setNextReady(true), 800);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -481,12 +520,12 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
       {/* 答完後按鈕排在解析下面，不再浮在上面蓋住內容 */}
       <div className={`mt-4 ${result ? "" : "sticky bottom-24"}`}>
         {!result && choices ? (
-          <button type="button" onClick={giveUp} className="w-full rounded-2xl border border-line py-4 font-semibold text-muted">
+          <button type="button" onClick={giveUp} disabled={grading} className="w-full rounded-2xl border border-line py-4 font-semibold text-muted">
             {grading ? "批改中…" : "不會"}
           </button>
         ) : !result ? (
           <div className="grid grid-cols-[1fr_2fr] gap-3">
-            <button type="button" onClick={giveUp} className="rounded-2xl border border-line py-4 font-semibold text-muted">
+            <button type="button" onClick={giveUp} disabled={grading} className="rounded-2xl border border-line py-4 font-semibold text-muted">
               不會
             </button>
             <button
@@ -514,8 +553,8 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
           <button
             type="button"
             onClick={() => finish(finalCorrect)}
-            className={`btn-primary w-full transition-opacity ${choices && !nextReady ? "pointer-events-none opacity-0" : ""}`}
-            aria-hidden={choices && !nextReady ? true : undefined}
+            className={`btn-primary w-full transition-opacity ${!nextReady && !autoNext ? "pointer-events-none opacity-0" : ""}`}
+            aria-hidden={!nextReady && !autoNext ? true : undefined}
           >
             {autoNext ? "答對了，下一題…" : "下一題"}
           </button>
@@ -534,6 +573,7 @@ function ListenCard({ item, index, onDone, onSkip }: { item: VocabItem; index: n
   const [draft, setDraft] = useState("");
   const [result, setResult] = useState<GradeResult | null>(null);
   const [override, setOverride] = useState<boolean | null>(null);
+  const tapOk = useTapGuard();
   const play = (rate = 1, fallback = true) => q && playVoice(q.audio, q.say, rate, fallback);
   // 一出題就播一次（瀏覽器擋自動播放就等使用者按）
   useEffect(() => {
@@ -553,7 +593,7 @@ function ListenCard({ item, index, onDone, onSkip }: { item: VocabItem; index: n
     );
 
   const submit = () => draft.trim() && setResult({ correct: checkListen(q, draft), method: "自動比對", feedback: "", suggestion: q.answer });
-  const giveUp = () => setResult({ correct: false, method: "自評", feedback: "", suggestion: q.answer });
+  const giveUp = () => tapOk() && setResult({ correct: false, method: "自評", feedback: "", suggestion: q.answer });
   const finalCorrect = override ?? result?.correct ?? null;
   const finish = (correct: boolean) =>
     onDone({
@@ -706,7 +746,8 @@ function RecallCard({ item, asChoice, pool, onDone, onSkip }: { item: RecallItem
       setGrading(false);
     }
   };
-  const giveUp = () => setResult({ correct: false, method: "自評", feedback: "", suggestion: "" });
+  const tapOk = useTapGuard();
+  const giveUp = () => tapOk() && setResult({ correct: false, method: "自評", feedback: "", suggestion: "" });
   const pick = (o: string) => {
     setDraft(o);
     setResult({ correct: o === choice!.answer, method: "自動比對", feedback: "", suggestion: "" });
@@ -804,6 +845,7 @@ function KanjiChoiceCard({ item, steps, onDone }: { item: KanjiItem; steps: Kanj
   const last = i === steps.length - 1;
   const allDone = answered && last;
   const correct = steps.every((s, k) => picks[k] === s.answer);
+  const tapOk = useTapGuard(i);
   const pick = (o: string) => setPicks((p) => [...p.slice(0, i), o]);
 
   return (
@@ -858,7 +900,7 @@ function KanjiChoiceCard({ item, steps, onDone }: { item: KanjiItem; steps: Kanj
 
       <div className={`mt-4 ${answered ? "" : "sticky bottom-24"}`}>
         {!answered ? (
-          <button type="button" onClick={() => pick("")} className="w-full rounded-2xl border border-line py-4 font-semibold text-muted">
+          <button type="button" onClick={() => tapOk() && pick("")} className="w-full rounded-2xl border border-line py-4 font-semibold text-muted">
             不會
           </button>
         ) : !last ? (
@@ -980,6 +1022,7 @@ function VerbCard({ item, onDone }: { item: VerbItem; onDone: (p: Pending) => vo
   const [picked, setPicked] = useState<string | null>(null);
   const right = GROUP_OF[item.cls];
 
+  const tapOk = useTapGuard();
   const check = () => setResult(checkConjugation(draft, item.answer));
   const pickGroup = (g: string) => {
     setPicked(g);
@@ -1027,7 +1070,7 @@ function VerbCard({ item, onDone }: { item: VerbItem; onDone: (p: Pending) => vo
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && draft.trim() && check()}
+            onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && draft.trim() && check()}
             placeholder="寫出這個形（漢字或平假名都可以）"
             lang="ja"
             autoFocus
@@ -1067,7 +1110,7 @@ function VerbCard({ item, onDone }: { item: VerbItem; onDone: (p: Pending) => vo
         {result === null ? (
           item.mode === "conj" ? (
             <div className="grid grid-cols-[1fr_2fr] gap-3">
-              <button type="button" onClick={() => setResult(false)} className="rounded-2xl border border-line py-4 font-semibold text-muted">
+              <button type="button" onClick={() => tapOk() && setResult(false)} className="rounded-2xl border border-line py-4 font-semibold text-muted">
                 不會
               </button>
               <button

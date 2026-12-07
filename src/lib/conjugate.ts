@@ -250,28 +250,37 @@ function conjugateKana(r: string, cls: VerbClass, form: Exclude<VerbForm, "尊�
   }
 }
 
-// 尊敬動詞（特別形），key 是辭書形讀音
-const HONORIFIC: Record<string, { reading: string; word: string }> = {
-  いく: { reading: "いらっしゃる", word: "いらっしゃる" },
-  くる: { reading: "いらっしゃる", word: "いらっしゃる" },
-  いる: { reading: "いらっしゃる", word: "いらっしゃる" },
-  たべる: { reading: "めしあがる", word: "召し上がる" },
-  のむ: { reading: "めしあがる", word: "召し上がる" },
-  いう: { reading: "おっしゃる", word: "おっしゃる" },
-  みる: { reading: "ごらんになる", word: "ご覧になる" },
-  する: { reading: "なさる", word: "なさる" },
-  くれる: { reading: "くださる", word: "くださる" },
-  ねる: { reading: "おやすみになる", word: "お休みになる" },
-  しっている: { reading: "ごぞんじだ", word: "ご存じだ" },
-  きる: { reading: "おめしになる", word: "お召しになる" },
-};
+// 尊敬動詞（特別形）。同音動詞很多（切る／要る／練る…），所以有漢字的動詞用辭書形寫法比對，
+// 只寫假名的動詞才退回讀音比對。
+type Honorific = { reading: string; word: string };
+const HONORIFIC_DEF: { reading: string; dicts: string[]; to: Honorific }[] = [
+  { reading: "いく", dicts: ["行く"], to: { reading: "いらっしゃる", word: "いらっしゃる" } },
+  { reading: "くる", dicts: ["来る", "來る"], to: { reading: "いらっしゃる", word: "いらっしゃる" } },
+  { reading: "いる", dicts: ["居る"], to: { reading: "いらっしゃる", word: "いらっしゃる" } },
+  { reading: "たべる", dicts: ["食べる"], to: { reading: "めしあがる", word: "召し上がる" } },
+  { reading: "のむ", dicts: ["飲む"], to: { reading: "めしあがる", word: "召し上がる" } },
+  { reading: "いう", dicts: ["言う"], to: { reading: "おっしゃる", word: "おっしゃる" } },
+  { reading: "みる", dicts: ["見る"], to: { reading: "ごらんになる", word: "ご覧になる" } },
+  { reading: "する", dicts: [], to: { reading: "なさる", word: "なさる" } },
+  { reading: "くれる", dicts: ["呉れる"], to: { reading: "くださる", word: "くださる" } },
+  { reading: "ねる", dicts: ["寝る"], to: { reading: "おやすみになる", word: "お休みになる" } },
+  { reading: "しっている", dicts: ["知っている"], to: { reading: "ごぞんじだ", word: "ご存じだ" } },
+  { reading: "きる", dicts: ["着る"], to: { reading: "おめしになる", word: "お召しになる" } },
+];
+const HAS_KANJI = /[\u3400-\u9fff々]/;
+
+function honorificOf(v: Pick<Verb, "dict" | "reading">): Honorific | null {
+  const kanaOnly = !HAS_KANJI.test(v.dict);
+  const hit = HONORIFIC_DEF.find((h) => (kanaOnly ? h.reading === v.reading : h.dicts.includes(v.dict)));
+  return hit?.to ?? null;
+}
 
 export type Conjugated = { word: string; reading: string };
 
 /** 某個動詞的某一形；沒有（例如沒有特別尊敬形）回傳 null */
 export function conjugate(v: Pick<Verb, "dict" | "reading" | "cls" | "potential">, form: VerbForm): Conjugated | null {
   if (hasNoForm(v, form)) return null;
-  if (form === "尊敬") return HONORIFIC[v.reading] ?? null;
+  if (form === "尊敬") return honorificOf(v);
   const r = conjugateKana(v.reading, v.cls, form);
   if (!r) return null;
   // 漢字版：讀音裡會變的部分接在漢字詞幹後面
@@ -298,7 +307,7 @@ export function checkConjugation(answer: string, right: Conjugated): boolean {
 
 /** 哪些形適用這類動詞（尊敬只限特別形） */
 export function formsFor(v: Pick<Verb, "dict" | "reading" | "potential">, forms: readonly VerbForm[]): VerbForm[] {
-  return forms.filter((f) => !hasNoForm(v, f) && (f !== "尊敬" || Boolean(HONORIFIC[v.reading])));
+  return forms.filter((f) => !hasNoForm(v, f) && (f !== "尊敬" || Boolean(honorificOf(v))));
 }
 
 // ── 分類提示：哪些動詞要特別記 ────────────────────────────

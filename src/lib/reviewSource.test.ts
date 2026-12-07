@@ -56,3 +56,10 @@ describe("examChapters", () => {
     expect(parseSource(new URLSearchParams("src=bank&scope=all&count=50"))).not.toHaveProperty("biz");
   });
 });
+
+describe("examChapters: HSJⅡ 9 章以後", () => {
+  it("returns both chapters for HSJⅡ 9・10章 and covers up to 18", () => {
+    expect(examChapters("HSJⅡ 9・10章")).toEqual(["HSJⅡ 9章", "HSJⅡ 10章"]);
+    expect(examChapters("HSJⅡ 17・18章")).toEqual(["HSJⅡ 17章", "HSJⅡ 18章"]);
+  });
+});

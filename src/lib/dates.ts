@@ -4,6 +4,18 @@ export function todayISO(tz: string, now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** 是不是真的日期（"2026-02-30"、"2026-13-01" 是 false） */
+export function isDay(s: unknown): s is string {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+/** "YYYY-MM"，月份要 01–12 */
+export function isMonth(s: unknown): s is string {
+  return typeof s === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+}
+
 function toUTC(iso: string): Date {
   return new Date(`${iso.slice(0, 10)}T00:00:00Z`);
 }

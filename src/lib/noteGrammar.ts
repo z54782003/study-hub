@@ -93,7 +93,9 @@ export function parseNoteGrammar(blocks: NoteBlock[]): GrammarPoint[] {
       continue;
     }
     if (!["bulleted_list_item", "numbered_list_item", "paragraph"].includes(b.type) || !text) continue;
-    const { label, segs } = splitLabel(b.segs);
+    let { label, segs } = splitLabel(b.segs);
+    // 「A：」「B：」這種一個字的對話標籤是內文，不切換類型也不去掉
+    if (label !== null && label.length <= 1 && !kindOf(label)) ({ label, segs } = { label: null, segs: b.segs });
     if (label !== null) kind = kindOf(label);
     if (!kind) continue;
     const ls = [segs, ...lines(b.children)].filter(hasText);

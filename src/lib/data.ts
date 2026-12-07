@@ -1,5 +1,6 @@
 import "server-only";
 import { revalidateTag, unstable_cache } from "next/cache";
+import { cache } from "react";
 import { isFullBlock } from "@notionhq/client";
 import { DS, EXAMS, GRAMMAR_ORDER, LESSON_AUDIO_PAGE, TEXTBOOK_INDEX_PARENTS, N3_BATCH_SIZE, N3_DUE_LIMIT, QUIZ_DAILY_LIMIT, TZ, W3_PARENT_PAGE } from "./config";
 import { addDays, diffDays, formatJP, isWeekend, todayISO } from "./dates";
@@ -27,7 +28,7 @@ import { EVIU_STATUSES, eviuProgress, type EviuUnit } from "./eviu";
 import { grammarOn, n3WordsOn, needsDebtCheck, reviewParts, stageFor } from "./stages";
 import { pickPreviewPage, summarizePreview, type ChildPage, type SimpleBlock } from "./preview";
 import { blankExample } from "./listen";
-import { tickJournal } from "./journalData";
+import { addStudyHours, tickJournal } from "./journalData";
 import { mockSetDone } from "./tasksData";
 import { date, files, getPage, hasNotion, mapLimit, multiSelect, notion, num, numOrNull, queryAll, relationIds, select, text, updatePage, w, type Page } from "./notion";
 import {
@@ -103,11 +104,12 @@ async function quizDebt(day: string): Promise<Page[]> {
 }
 
 /** 這天出不出新的 N3 單字：寒假清債要等題庫積壓（到期的 ❌／未作答）清空，或到 1/1 */
-async function n3WordsActive(day: string): Promise<boolean> {
+// 今日頁一次載入會從好幾處問（到期複習、N3 批次、今日項目），用 React cache 同一個請求只查一次
+const n3WordsActive = cache(async (day: string): Promise<boolean> => {
   const stage = stageFor(day);
   if (useMock() || !needsDebtCheck(stage, day)) return n3WordsOn(stage, day, false);
   return n3WordsOn(stage, day, (await quizWeakDue(day, 5)).length === 0);
-}
+});
 
 const N3_LEVEL_FILTER = {
   or: [
@@ -444,6 +446,24 @@ const ENGLISH_NOT_MASTERED = {
   and: [{ property: "語言", select: { equals: "🇬🇧 英文" } }, { property: "熟悉度", status: { does_not_equal: "精通" } }],
 };
 
+/** 全部課或英文：先只讀「熟悉度」拿全部候選（不截斷、很輕），照規則排好再只讀被選中的頁 */
+async function pickVocab(and: object[], s: Extract<ReviewSource, { src: "vocab" }>): Promise<VocabItem[]> {
+  const light = await queryAll(DS.vocab, { and } as never, undefined, 5000, ["熟悉度"]);
+  // 忘記 → 學習中 → 未學 → 熟悉 → 精通，同一級隨機
+  const ids = shuffle(light)
+    .sort((a, b) => (VOCAB_RANK[select(a, "熟悉度") ?? "未學"] ?? 2) - (VOCAB_RANK[select(b, "熟悉度") ?? "未學"] ?? 2))
+    .map((p) => p.id);
+  const out: VocabItem[] = [];
+  // 聽寫會再濾掉沒音檔的字，所以一批多讀一些、不夠再讀下一批
+  const batch = s.qmode === "listen" ? Math.max(s.count * 3, 30) : s.count;
+  for (let i = 0; i < ids.length && out.length < s.count; i += batch) {
+    let items = (await mapLimit(ids.slice(i, i + batch), 3, (id) => getPage(id))).map(toVocab);
+    if (s.qmode === "listen") items = items.filter((it) => it.audio || blankExample(it));
+    out.push(...items);
+  }
+  return out.slice(0, s.count);
+}
+
 async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<VocabItem[]> {
   const and: object[] = [{ property: "語言", select: { equals: s.lang === "en" ? "🇬🇧 英文" : "🇯🇵 日文" } }];
   if (s.lang === "ja" && s.level) {
@@ -453,9 +473,8 @@ async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<Vo
   if (s.lang === "en") and.push(...englishFilter(s.cefr, s.topic), { property: "熟悉度", status: { does_not_equal: "精通" } });
   // 指定一到三課：用單字頁同一份快取（看完單字按「練習這課」不用再等 Notion）；全部課或英文照舊即時查
   const fromLessons = s.lang === "ja" && s.level && s.lessons.length >= 1 && s.lessons.length <= 3;
-  let items = fromLessons
-    ? (await Promise.all(s.lessons.map((n) => lessonVocab(s.level!, n)))).flat()
-    : (await queryAll(DS.vocab, { and } as never, undefined, 1000)).map(toVocab);
+  if (!fromLessons) return pickVocab(and, s);
+  let items = (await Promise.all(s.lessons.map((n) => lessonVocab(s.level!, n)))).flat();
   // 只練課本的某一小節（ST1／ST2／補…）
   if (s.section && s.level && s.lessons.length === 1) {
     const groups = groupBySection(items, await cachedLessonSections(s.level, s.lessons[0]).catch(() => [] as IndexSection[]));
@@ -568,10 +587,14 @@ export async function getKanji(chapters: string[]): Promise<KanjiItem[]> {
 const cachedKanjiChapterCounts = unstable_cache(
   async () => {
     const counts: Record<string, number> = {};
-    for (const k of await getKanji([])) if (k.chapter) counts[k.chapter] = (counts[k.chapter] ?? 0) + 1;
+    // 只要每章字數：只讀「章」一欄（以前讀整個漢字庫全欄位）
+    for (const p of await queryAll(DS.kanji, undefined, undefined, 2000, ["章"])) {
+      const ch = select(p, "章");
+      if (ch) counts[ch] = (counts[ch] ?? 0) + 1;
+    }
     return counts;
   },
-  ["kanji-chapter-counts-v1"],
+  ["kanji-chapter-counts-v2"],
   { revalidate: 3600 },
 );
 
@@ -597,6 +620,7 @@ const cachedVerbs = unstable_cache(
       { or: VERB_CLASSES.map((c) => ({ property: "日文活用", select: { equals: c } })) } as never,
       undefined,
       2000,
+      ["單字", "音標/假名", "日文活用", "中文翻譯", "備註"],
     );
     const seen = new Map<string, Verb>();
     for (const p of pages) {
@@ -841,7 +865,7 @@ export async function noteLessons(): Promise<Record<string, number[]>> {
 // 要讀全部課堂筆記，課次很少變，快取一小時
 const cachedNoteLessons = unstable_cache(
   async (): Promise<Record<string, number[]>> => {
-    const notes = await queryAll(DS.isiNotes);
+    const notes = await queryAll(DS.isiNotes, undefined, undefined, 2000);
     const out: Record<string, Set<number>> = {};
     for (const p of notes) {
       const level = select(p, "レベル");
@@ -854,7 +878,11 @@ const cachedNoteLessons = unstable_cache(
   { revalidate: 3600 },
 );
 
-async function findPreviewPage(day: string) {
+/** 今天的預習頁（列 W3 底下全部子頁＋讀區塊很貴；按日期快取 10 分鐘） */
+const findPreviewPage = (day: string) => cachedPreviewPage(day);
+const cachedPreviewPage = unstable_cache(readPreviewPage, ["preview-page-v1"], { revalidate: 600 });
+
+async function readPreviewPage(day: string) {
   const pages: ChildPage[] = [];
   let cursor: string | undefined;
   do {
@@ -890,17 +918,24 @@ async function findPreviewPage(day: string) {
   return { title: hit.title, url: `https://www.notion.so/${hit.id.replace(/-/g, "")}`, ...summarizePreview(blocks) };
 }
 
-/** 環境變數 ICAL_URLS 的每個行事曆（.ics 文字，5 分鐘快取）；沒設回 null */
+/** 環境變數 ICAL_URLS 的每個行事曆（.ics 文字，5 分鐘快取）；沒設回 null。
+ *  某個連結壞掉或逾時（8 秒）就略過，成功的照用；全部失敗才丟錯。 */
 export async function fetchIcsList(): Promise<string[] | null> {
   const urls = (process.env.ICAL_URLS ?? "").split(/[\s,]+/).filter(Boolean);
   if (!urls.length) return null;
-  return Promise.all(
+  const settled = await Promise.allSettled(
     urls.map(async (u) => {
-      const res = await fetch(u.replace(/^webcal:/i, "https:"), { next: { revalidate: 300 } });
+      const res = await fetch(u.replace(/^webcal:/i, "https:"), { next: { revalidate: 300 }, signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw new Error(`行事曆讀取失敗（${res.status}）`);
       return res.text();
     }),
   );
+  const ok = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  if (!ok.length) {
+    const first = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    throw first?.reason instanceof Error ? first.reason : new Error("行事曆讀取失敗");
+  }
+  return ok;
 }
 
 /** 環境變數 ICAL_URLS：一個或多個 iCalendar 連結（空白或逗號分隔，webcal:// 也可以）。
@@ -912,7 +947,6 @@ async function calendarEvents(day: string): Promise<{ today: CalendarEvent[]; ne
   return { today: todays, next: todays.length ? null : nextEventDay(icsList, day, TZ) };
 }
 
-const TASK_AREAS = ["🇯🇵 Japanese", "📚 Learning"];
 const TASK_OPEN_STATUSES = ["Queued", "Today", "In progress"];
 
 /** 今日頁；day 給過去的日期＝從紀錄回看那天的內容 */
@@ -932,7 +966,7 @@ export async function getToday(day = today()): Promise<TodayData> {
   };
   const weekend = isWeekend(day);
 
-  const [calendar, preview, homework, review, batch, grammarAll, notes, ted, books, pendingNotes, n3On, grammarNames, plannerTasks, plannerDone] = await Promise.all([
+  const [calendar, preview, homework, review, batch, grammarAll, notes, ted, books, pendingNotes, n3On, grammarNames] = await Promise.all([
     safe("行事曆", () => calendarEvents(day), null),
     weekend ? null : safe("每日預習", () => findPreviewPage(day), null),
     safe(
@@ -969,9 +1003,6 @@ export async function getToday(day = today()): Promise<TodayData> {
     safe("N3 單字", () => n3WordsActive(day), false),
     // 過去的日子：今天的文型只記當天，回看不到
     past ? ([] as string[]) : safe("N3 文法", () => todaysGrammarNames(day), [] as string[]),
-    // Life Planner 的 Tasks 移到今日頁的「待辦」卡（tasksData.ts，全部 Area 一個清單），這裡不再讀
-    [] as Page[],
-    [] as Page[],
   ]);
   const tedPage = ted.find((p) => !text(p, "Talk").includes("模板"));
   const note = notes[0];
@@ -1018,13 +1049,8 @@ export async function getToday(day = today()): Promise<TodayData> {
     pendingNotes: pendingNotes.length ? { count: pendingNotes.length, oldest: pendingNotes[0].title } : null,
     ted: tedPage ? { title: text(tedPage, "Talk"), url: `/ted/${tedPage.id}`, progress: select(tedPage, "進度") } : null,
     books: books.map((p) => ({ title: text(p, "Name"), url: p.url, type: select(p, "Type") })),
-    todos: [...plannerTasks, ...plannerDone].flatMap((p) => {
-      const due = date(p, "Due");
-      const status = select(p, "Status");
-      return due || status === "Done"
-        ? [{ id: p.id, title: text(p, "Name"), url: p.url, area: select(p, "Area"), daysLate: due ? diffDays(due, day) : 0, status }]
-        : [];
-    }),
+    // 待辦已移到 tasksData.ts；欄位留給型別／假資料
+    todos: [],
     errors,
   };
 }
@@ -1214,17 +1240,7 @@ export async function getMistakes(): Promise<QuizItem[]> {
 export async function logJournal(minutes: number): Promise<void> {
   const day = today();
   if (useMock()) return mockJournal();
-  const found = await queryAll(DS.journal, { property: "Date", date: { equals: day } });
-  let entry = found[0];
-  if (!entry) {
-    const created = await notion().pages.create({
-      parent: { type: "data_source_id", data_source_id: DS.journal },
-      properties: { Title: w.title(day.replaceAll("-", "/")), Date: w.date(day) } as never,
-    });
-    entry = await getPage(created.id);
-  }
-  const hours = Math.round((num(entry, "Study hours") + minutes / 60) * 10) / 10;
-  await updatePage(entry.id, { "🇯🇵 Class Review": w.checkbox(true), "Study hours": w.number(hours) });
+  await addStudyHours(day, minutes);
 }
 
 /** Life Planner Tasks 打勾：Status 改成 Done、填 Completed at；取消改回原本的 Status（不知道就 Queued）、清掉 Completed at */
@@ -1285,6 +1301,7 @@ export async function addVocab(word: string, sentence: string, lang: "en" | "ja"
       熟悉度: w.status("學習中"),
     } as never,
   });
+  revalidateTag("vocab");
   return { created: true, url: "url" in page ? page.url : "#" };
 }
 
@@ -1544,6 +1561,7 @@ export async function pendingClassNotes(level: string): Promise<ClassNoteLink[]>
     DS.isiNotes,
     { and: [{ property: "レベル", select: { equals: level } }, { property: "複習", select: { equals: "未複習" } }] },
     [{ property: "日期", direction: "ascending" }],
+    2000,
   );
   return pages.map(toClassNoteLink);
 }
@@ -1926,7 +1944,7 @@ export async function getLessonAudio(n: number): Promise<LessonAudio> {
 /** 口說練習：這本課本有資料的課次，和指定課次的題組（照「順序」排）。沒指定課次時初中級看最新一課、初級從 L1 開始。題目圖的 Notion 網址一小時後失效，頁面每次重新讀 */
 export async function getSpeaking(book: Book, lesson: string | null): Promise<{ lessons: string[]; lesson: string | null; sets: SpeakingSet[] }> {
   if (useMock()) return { lessons: [], lesson: null, sets: [] };
-  const pages = await queryAll(DS.speaking, undefined, [{ property: "順序", direction: "ascending" }]);
+  const pages = await queryAll(DS.speaking, undefined, [{ property: "順序", direction: "ascending" }], 2000);
   const lessons = [...new Set(pages.map((p) => select(p, "課次")).filter((l): l is string => !!l && bookOf(l) === book))].sort((a, b) => lessonNo(a) - lessonNo(b));
   const pick = lesson && lessons.includes(lesson) ? lesson : ((book === "初級" ? lessons[0] : lessons[lessons.length - 1]) ?? null);
   const sets = pages

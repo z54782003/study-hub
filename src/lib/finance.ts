@@ -1,5 +1,6 @@
 // 記帳（Life Planner 的 Finance：🍩 Transactions、💵 Categories、Card statements）的純邏輯。
 // 讀寫 Notion 在 financeData.ts；這裡只放算法，方便測試。
+import { isDay } from "./dates";
 
 /** Transactions 的 Payment 選項（Notion 上的順序） */
 export const PAYMENTS = ["Cash JPY", "Cash TWD", "Taishin", "Fubon", "LINE Bank", "Bank transfer", "JP bank", "PayPay", "Suica", "LINE Pay", "JKOPAY"] as const;
@@ -56,7 +57,6 @@ export type Statement = {
 
 const ID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
 export const isPageId = (s: unknown): s is string => typeof s === "string" && ID.test(s);
-const isDay = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /** API 收到的新增／修改內容；不合法回傳錯誤訊息 */
 export function parseTxnInput(body: unknown): NewTxn | string {

@@ -1,4 +1,6 @@
 // 單字・漢字・N3・文型的記憶測驗：看題目寫答案，交給 AI 批改（不再翻卡自評）
+import { TZ } from "./config";
+import { diffDays, todayISO } from "./dates";
 import type { GrammarItem, KanjiItem, N3WordItem, VocabItem } from "./types";
 
 export type RecallItem = N3WordItem | GrammarItem | VocabItem | KanjiItem;
@@ -73,8 +75,8 @@ export function recallQuestion(item: RecallItem, mode?: "reading" | "meaning"): 
   };
 }
 
-/** 漢字詞這次考讀音還是意思：同一個字同一天固定（重新整理不會換題），隔天換另一項 */
-export function recallMode(id: string, day = Math.floor(Date.now() / 86_400_000)): "reading" | "meaning" {
+/** 漢字詞這次考讀音還是意思：同一個字同一天固定（重新整理不會換題），隔天換另一項；日界線照 TZ（日本 0 點），不是 UTC */
+export function recallMode(id: string, day = diffDays("1970-01-01", todayISO(TZ))): "reading" | "meaning" {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) | 0;
   return (Math.abs(h) + day) % 2 === 0 ? "reading" : "meaning";

@@ -32,6 +32,7 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
   const [q, setQ] = useState("");
   const [res, setRes] = useState<LookupResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<{ word: string; url: string; created: boolean } | null>(null);
   const ctrl = useRef<AbortController | null>(null);
@@ -55,7 +56,10 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
         if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`);
         setRes(data);
       } catch (e) {
-        if (!c.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+        if (!c.signal.aborted) {
+          setRes(null);
+          setError(e instanceof Error ? e.message : String(e));
+        }
       } finally {
         if (!c.signal.aborted) setBusy(false);
       }
@@ -67,6 +71,8 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
   }, [query]);
 
   const add = async () => {
+    if (adding) return;
+    setAdding(true);
     setError(null);
     try {
       const r = await fetch("/api/vocab", {
@@ -79,6 +85,8 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
       setAdded({ word: query, url: data.url, created: data.created });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -112,8 +120,8 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
               </a>
             </p>
           ) : (
-            <button type="button" onClick={add} className="h-10 rounded-full bg-accent px-4 text-sm font-bold text-on-accent">
-              加入單字庫（{isJapanese(query) ? "日文" : "英文"}）
+            <button type="button" onClick={add} disabled={adding} className="h-10 rounded-full bg-accent px-4 text-sm font-bold text-on-accent disabled:opacity-50">
+              {adding ? "加入中…" : `加入單字庫（${isJapanese(query) ? "日文" : "英文"}）`}
             </button>
           )}
         </div>
