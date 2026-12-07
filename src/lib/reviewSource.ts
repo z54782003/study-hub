@@ -10,6 +10,8 @@ export const LEVELS = ["初級", "初中級"] as const;
 export const CEFRS = ["B1", "B2"] as const;
 export const EN_TOPICS = ["日常", "旅行", "商業", "科技", "面試", "TOEIC", "IELTS", "財會"] as const;
 export const EN_OTHER = "其他";
+/** ビジネス日本語講義有題目的課（題庫「備註」寫「ビジネス N課」）；有新課的題就加進來 */
+export const BIZ_LESSONS = [2, 7, 9] as const;
 export const QTYPES = ["A 單字選擇", "B 文法填空", "C 翻譯", "D 聽寫"] as const;
 /** できる日本語：初級 15 課、初中級 15 課 */
 export const LESSON_COUNT = 15;

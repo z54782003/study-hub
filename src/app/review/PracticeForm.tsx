@@ -3,10 +3,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Chips, Field } from "@/components/Chips";
 import { FORMS, FORM_LABEL } from "@/lib/conjugate";
-import { GROUPS, LESSON_COUNT, LEVELS, QTYPES, sourceQuery } from "@/lib/reviewSource";
+import { BIZ_LESSONS, GROUPS, LESSON_COUNT, LEVELS, QTYPES, sourceQuery } from "@/lib/reviewSource";
 
 // 依題型分兩格：單字・漢字（寫讀音和意思）／題目練習（題庫、動詞の形）；全部 AI 批改
-const TYPES = { words: ["日文", "英文", "漢字"], questions: ["題庫", "動詞の形"] } as const;
+const TYPES = { words: ["日文", "英文", "漢字"], questions: ["題庫", "ビジネス", "動詞の形"] } as const;
 type PracticeType = (typeof TYPES)[keyof typeof TYPES][number];
 const SOON: Partial<Record<PracticeType, string>> = {};
 
@@ -106,6 +106,8 @@ export function PracticeForm({
           ? { verbForms, groups, judge, count }
           : type === "題庫"
             ? { level, picked, qtype, scope, count }
+            : type === "ビジネス"
+              ? { picked, qtype, scope, count }
             : type === "日文"
               ? { level, picked, count, qmode }
               : { count, qmode };
@@ -127,6 +129,8 @@ export function PracticeForm({
   const vocabLessons = Array.from({ length: LESSON_COUNT }, (_, i) => i + 1).filter((n) => vocabCounts[`${level} L${n}`]);
   const vocabTotal = (picked.length ? picked : vocabLessons).reduce((s, n) => s + (vocabCounts[`${level} L${n}`] ?? 0), 0);
   const bankLessons = noteLessons[level] ?? [];
+  // 從題庫分頁切過來時 picked 可能是別的課號，只留ビジネス有的課
+  const bizPicked = picked.filter((n) => (BIZ_LESSONS as readonly number[]).includes(n));
 
   const href =
     type === "漢字"
@@ -135,6 +139,8 @@ export function PracticeForm({
       ? `/review/session?${sourceQuery({ src: "verb", forms: verbForms, groups, judge, count })}`
       : type === "題庫"
       ? `/review/session?${sourceQuery({ src: "bank", level, lessons: picked, qtype, scope, count })}`
+      : type === "ビジネス"
+      ? `/review/session?${sourceQuery({ src: "bank", level: null, lessons: [], qtype, scope, count, biz: bizPicked })}`
       : `/review/session?${sourceQuery({ src: "vocab", lang, level: lang === "ja" ? level : null, lessons: lang === "ja" ? picked : [], count, qmode })}`;
   const soon = SOON[type];
   // 看得出來沒有題目的條件：按鈕停用並說明（題庫、動詞要開始後才知道）
@@ -229,6 +235,25 @@ export function PracticeForm({
           </Field>
           {countField([10, 20, 30], "題")}
           <p className="mb-24 text-xs text-muted">對錯會照常寫回題庫（下次複習日期也會跟著更新）和作答紀錄，答錯的會進錯題區。</p>
+        </>
+      ) : type === "ビジネス" ? (
+        <>
+          <Field title="課" hint={bizPicked.length ? `已選 ${bizPicked.length} 課` : "不選＝全部"}>
+            <Chips options={BIZ_LESSONS} value={bizPicked as (typeof BIZ_LESSONS)[number][]} onToggle={toggle} label={(n) => `${n}課`} />
+          </Field>
+          <Field title="題型" hint="不選＝全部">
+            <Chips options={QTYPES} value={qtype ? [qtype as (typeof QTYPES)[number]] : []} onToggle={(t) => setQtype((q) => (q === t ? null : t))} />
+          </Field>
+          <Field title="範圍">
+            <Chips
+              options={["weak", "all"] as const}
+              value={[scope]}
+              onToggle={setScope}
+              label={(s) => (s === "weak" ? "錯過＋沒做過" : "全部（含答對過）")}
+            />
+          </Field>
+          {countField([10, 20, 30, 50], "題")}
+          <p className="mb-24 text-xs text-muted">ビジネス日本語講義的題（題庫「備註」寫「ビジネス N課」的）。對錯照常寫回題庫和作答紀錄，答錯的會進錯題區。</p>
         </>
       ) : (
         <>
