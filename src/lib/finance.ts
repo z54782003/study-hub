@@ -82,8 +82,8 @@ export function parseTxnInput(body: unknown): NewTxn | string {
   return { description, amount, currency, type, categoryId, payment, date: b.date };
 }
 
-/** 1 單位外幣＝幾日圓。App 每天向歐洲央行匯率（frankfurter.app）更新；連不上才用這組粗估值（2026-12，未逐一核對） */
-export const FALLBACK_JPY_RATES: Record<string, number> = { USD: 150, EUR: 160, GBP: 190, KRW: 0.1 };
+/** 1 單位外幣＝幾日圓。App 每天向歐洲央行匯率（frankfurter.dev）更新；連不上才用這組（2026-12-04 的歐洲央行匯率） */
+export const FALLBACK_JPY_RATES: Record<string, number> = { USD: 161, EUR: 174, GBP: 209, KRW: 0.12 };
 
 /** JPY／TWD 沒有 Notion 公式值時、以及其他幣別（USD、EUR、GBP、KRW）一律由 App 換算 */
 export function toJpy(amount: number, currency: string, rates: Record<string, number> = FALLBACK_JPY_RATES): number {

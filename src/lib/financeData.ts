@@ -14,7 +14,7 @@ const useMock = () => !hasNotion() && process.env.MOCK === "1";
 const cachedJpyRates = unstable_cache(
   async (): Promise<Record<string, number>> => {
     const others = Object.keys(FALLBACK_JPY_RATES).join(",");
-    const res = await fetch(`https://api.frankfurter.app/latest?from=JPY&to=${others}`, { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(`https://api.frankfurter.dev/v1/latest?from=JPY&to=${others}`, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) throw new Error(`匯率 ${res.status}`);
     return { ...FALLBACK_JPY_RATES, ...invertRates(((await res.json()) as { rates?: Record<string, unknown> }).rates ?? {}) };
   },

@@ -98,7 +98,7 @@ describe("parseTxnInput: 真實日期", () => {
 
   it("toJpy：外幣照匯率換算；parseTxnInput 接受全形數字、擋 0", () => {
     expect(toJpy(10, "USD", { USD: 150 })).toBe(1500);
-    expect(toJpy(1000, "KRW")).toBe(100);
+    expect(toJpy(1000, "KRW")).toBe(120);
     expect(toJpy(100, "TWD")).toBe(490);
     expect(toJpy(5, "XXX")).toBe(0);
     expect(invertRates({ USD: 0.0066, EUR: "x", GBP: 0 })).toEqual({ USD: 1 / 0.0066 });
