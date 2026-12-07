@@ -3,7 +3,7 @@ import { EXAMS } from "@/lib/config";
 import { today } from "@/lib/data";
 import { hasUpcomingExam } from "@/lib/stages";
 import { diffDays } from "@/lib/dates";
-import { examChapters, examLessons, sourceQuery } from "@/lib/reviewSource";
+import { examBizLessons, examChapters, examLessons, sourceQuery } from "@/lib/reviewSource";
 import { BackLink } from "@/components/BackLink";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +40,17 @@ function examEntries(name: string, scope: string): Entry[] {
       ? [{ label: "", href: `/review/session?${sourceQuery({ src: "verb", forms, groups: [], judge: true, count: 30 })}`, detail: `${scope}・動詞の形 30 題`, disabled: false }]
       : [{ label: "", href: "", detail: `${scope}・沒有對應的形`, disabled: true }];
   }
+  // ビジネス：題庫「備註」寫「ビジネス N課」的題（每課複習清單放進去的講義原句題），全部出、錯的優先
+  const biz = examBizLessons(scope);
+  if (biz)
+    return [
+      {
+        label: "",
+        href: `/review/session?${sourceQuery({ src: "bank", level: null, lessons: [], qtype: null, scope: "all", count: 50, biz })}`,
+        detail: `ビジネス${biz.length ? ` ${biz.join("・")}課` : " 全部"} 題庫・錯的優先`,
+        disabled: false,
+      },
+    ];
   const lessons = examLessons(scope);
   if (!lessons.length) return [{ label: "", href: "", detail: `${scope}・沒有對應的課`, disabled: true }];
   const range = `${LEVEL} L${lessons[0]}–${lessons[lessons.length - 1]}`;

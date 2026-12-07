@@ -361,7 +361,11 @@ async function lessonNoteIds(level: string | null, lessons: number[]): Promise<s
 
 async function bankQuiz(s: Extract<ReviewSource, { src: "bank" }>): Promise<QuizItem[]> {
   const and: object[] = [];
-  if (s.lessons.length) {
+  if (s.biz) {
+    and.push({ property: "備註", rich_text: { contains: "ビジネス" } });
+    // 「2課」也會對到「12課」，ビジネス講義目前只到 9 課，先不管
+    if (s.biz.length) and.push({ or: s.biz.map((n) => ({ property: "備註", rich_text: { contains: `${n}課` } })) });
+  } else if (s.lessons.length) {
     const ids = await lessonNoteIds(s.level, s.lessons);
     if (!ids.length) return [];
     and.push({ or: ids.map((id) => ({ property: "來源課堂", relation: { contains: id } })) });

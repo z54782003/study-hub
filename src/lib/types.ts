@@ -123,7 +123,7 @@ export type ReviewItem = QuizItem | N3WordItem | GrammarItem | VocabItem | VerbI
 export type ReviewSource =
   | { src: "due" }
   | { src: "mistakes" }
-  | { src: "bank"; level: string | null; lessons: number[]; qtype: string | null; scope: "weak" | "all"; count: number }
+  | { src: "bank"; level: string | null; lessons: number[]; qtype: string | null; scope: "weak" | "all"; count: number; biz?: number[] }
   | { src: "vocab"; lang: "ja" | "en"; level: string | null; lessons: number[]; count: number; section?: string; cefr?: string; topic?: string; qmode?: "choice" | "fill" | "listen" }
   | { src: "verb"; forms: string[]; groups: string[]; judge: boolean; count: number }
   | { src: "kanji"; chapters: string[]; count: number };

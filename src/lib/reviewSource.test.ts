@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { examChapters, examLessons, parseLessons, parseSource, sourceQuery } from "./reviewSource";
+import { examBizLessons, examChapters, examLessons, parseLessons, parseSource, sourceQuery } from "./reviewSource";
 import type { ReviewSource } from "./types";
 
 describe("parseLessons", () => {
@@ -44,5 +44,15 @@ describe("examChapters", () => {
     expect(examChapters("HSJⅡ 1・2章")).toEqual(["HSJⅡ 1章", "HSJⅡ 2章"]);
     expect(examChapters("口頭表現／HSJⅡ 7・8章".split("／")[1])).toEqual(["HSJⅡ 7章", "HSJⅡ 8章"]);
     expect(examChapters("1〜3課 語彙・文法")).toEqual([]);
+  });
+
+  it("ビジネス：考試範圍→課號，網址來回", () => {
+    expect(examBizLessons("ビジネス 2・7課")).toEqual([2, 7]);
+    expect(examBizLessons("ビジネス日本語 2・7・9課（ロールプレイ・記述）")).toEqual([2, 7, 9]);
+    expect(examBizLessons("ビジネス日本語（ロールプレイ・記述）")).toEqual([]);
+    expect(examBizLessons("6〜10課 読解")).toBeNull();
+    const s: ReviewSource = { src: "bank", level: null, lessons: [], qtype: null, scope: "all", count: 50, biz: [2, 7, 9] };
+    expect(parseSource(new URLSearchParams(sourceQuery(s)))).toEqual(s);
+    expect(parseSource(new URLSearchParams("src=bank&scope=all&count=50"))).not.toHaveProperty("biz");
   });
 });

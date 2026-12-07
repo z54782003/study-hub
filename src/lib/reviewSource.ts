@@ -38,7 +38,9 @@ export function parseSource(q: URLSearchParams): ReviewSource {
   if (src === "mistakes") return { src: "mistakes" };
   if (src === "bank") {
     const qtype = QTYPES.find((t) => t === q.get("qtype")) ?? null;
-    return { src: "bank", level, lessons, qtype, scope: q.get("scope") === "all" ? "all" : "weak", count };
+    // biz＝ビジネス日本語的題（題庫「備註」含「ビジネス」，有課號就再限「N課」）；不走課堂筆記的課次
+    const biz = q.has("biz") ? bizLessons(q.get("biz")) : undefined;
+    return { src: "bank", level, lessons, qtype, scope: q.get("scope") === "all" ? "all" : "weak", count, ...(biz ? { biz } : {}) };
   }
   if (src === "vocab") {
     // 一回合只考一種：選擇（預設，不用 AI）或填空（AI 批改）
@@ -77,6 +79,7 @@ export function sourceQuery(s: ReviewSource): string {
   if (s.src === "bank") {
     if (s.qtype) q.set("qtype", s.qtype);
     q.set("scope", s.scope);
+    if (s.biz) q.set("biz", s.biz.join(","));
   }
   if (s.src === "vocab") {
     q.set("lang", s.lang);
@@ -106,6 +109,7 @@ export function sourceLabel(s: ReviewSource): string {
   const lessons = s.lessons.length ? `L${s.lessons.join("・")}` : "全部課";
   const qm = s.src === "vocab" ? (s.qmode === "fill" ? "（填空）" : s.qmode === "listen" ? "（聽寫）" : "（選擇）") : "";
   if (s.src === "vocab") return (s.lang === "en" ? ["英文單字", s.cefr, s.topic].filter(Boolean).join("・") : `單字測驗・${s.level ?? ""} ${lessons}${s.section ? `・${s.section}` : ""}`) + qm;
+  if (s.biz) return `ビジネス${s.biz.length ? ` ${s.biz.join("・")}課` : ""}${s.qtype ? `・${s.qtype}` : ""}`;
   return `題庫・${s.level ?? "全部"} ${lessons}${s.qtype ? `・${s.qtype}` : ""}`;
 }
 
@@ -116,6 +120,18 @@ export function examLessons(scope: string): number[] {
   if (m) return parseLessons(`${m[1]}-${m[2]}`);
   const single = scope.match(/^(\d+(?:・\d+)*)課/);
   return single ? parseLessons(single[1].split("・").join(",")) : [];
+}
+
+/** ビジネス的課號「2,7,9」（ビジネス講義不只 15 課，不用 parseLessons 的上限） */
+export function bizLessons(s: string | null): number[] {
+  return [...new Set((s ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 100))].sort((a, b) => a - b);
+}
+
+/** 考試範圍「ビジネス 2・7課」「ビジネス 9課」→ [2,7]／[9]；只有「ビジネス日本語（…）」沒寫課就回傳空陣列＝全部ビジネス題 */
+export function examBizLessons(scope: string): number[] | null {
+  if (!/ビジネス/.test(scope)) return null;
+  const m = scope.match(/(\d+(?:・\d+)*)\s*課/);
+  return m ? bizLessons(m[1].split("・").join(",")) : [];
 }
 
 /** 「HSJⅡ 1・2章」「HSJⅠ 8・9章」→ 漢字庫的章名 */
