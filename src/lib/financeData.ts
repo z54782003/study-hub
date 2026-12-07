@@ -2,7 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { DS } from "./config";
 import { addDays } from "./dates";
-import { categoryMemory, lastPayment, recentCategoryIds, toJpy, type Category, type CategoryKind, type NewTxn, type Statement, type Txn } from "./finance";
+import { categoryMemory, FALLBACK_JPY_RATES, invertRates, lastPayment, recentCategoryIds, toJpy, usesNotionJpy, type Category, type CategoryKind, type NewTxn, type Statement, type Txn } from "./finance";
 import { checkbox, computedNum, date, formulaText, getPage, hasNotion, notion, num, numOrNull, queryAll, relationIds, select, text, updatePage, w, type Page } from "./notion";
 import { today } from "./data";
 
@@ -10,7 +10,24 @@ const useMock = () => !hasNotion() && process.env.MOCK === "1";
 
 // ── 轉換 ──────────────────────────────────────────
 
-function toTxn(p: Page): Txn {
+// 外幣匯率（1 外幣＝幾日圓），一天更新一次；只有出現 JPY／TWD 以外的交易才會去抓
+const cachedJpyRates = unstable_cache(
+  async (): Promise<Record<string, number>> => {
+    const others = Object.keys(FALLBACK_JPY_RATES).join(",");
+    const res = await fetch(`https://api.frankfurter.app/latest?from=JPY&to=${others}`, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error(`匯率 ${res.status}`);
+    return { ...FALLBACK_JPY_RATES, ...invertRates(((await res.json()) as { rates?: Record<string, unknown> }).rates ?? {}) };
+  },
+  ["jpy-rates-v1"],
+  { revalidate: 86400 },
+);
+
+async function jpyRatesFor(pages: Page[]): Promise<Record<string, number>> {
+  if (pages.every((p) => usesNotionJpy(select(p, "Currency") ?? "JPY"))) return FALLBACK_JPY_RATES;
+  return cachedJpyRates().catch(() => FALLBACK_JPY_RATES);
+}
+
+function toTxn(p: Page, rates: Record<string, number> = FALLBACK_JPY_RATES): Txn {
   const amount = num(p, "Amount");
   const currency = select(p, "Currency") ?? "JPY";
   return {
@@ -18,7 +35,7 @@ function toTxn(p: Page): Txn {
     description: text(p, "Description"),
     amount,
     currency,
-    jpy: computedNum(p, "Amount (JPY)") ?? toJpy(amount, currency),
+    jpy: (usesNotionJpy(currency) ? computedNum(p, "Amount (JPY)") : null) ?? toJpy(amount, currency, rates),
     type: select(p, "Type") ?? "Expense",
     categoryId: relationIds(p, "Category")[0] ?? null,
     payment: select(p, "Payment"),
@@ -132,7 +149,8 @@ async function txnsBetween(from: string, to: string, max = 500): Promise<Txn[]> 
     [{ property: "Date", direction: "descending" }],
     max,
   );
-  return pages.map(toTxn);
+  const rates = await jpyRatesFor(pages);
+  return pages.map((p) => toTxn(p, rates));
 }
 
 export const monthRange = (month: string) => {

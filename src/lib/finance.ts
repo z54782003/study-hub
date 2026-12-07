@@ -62,8 +62,11 @@ export const isPageId = (s: unknown): s is string => typeof s === "string" && ID
 export function parseTxnInput(body: unknown): NewTxn | string {
   if (!body || typeof body !== "object") return "格式不對";
   const b = body as Record<string, unknown>;
-  const amount = typeof b.amount === "number" ? b.amount : typeof b.amount === "string" ? Number(b.amount.replace(/[,，\s]/g, "")) : NaN;
-  if (!Number.isFinite(amount) || amount <= 0) return "金額要大於 0";
+  // 全形數字（１２００）先轉半形；只接受一般數字寫法（1e3、0x10 不算）
+  const raw = typeof b.amount === "number" ? String(b.amount) : typeof b.amount === "string" ? b.amount.normalize("NFKC").replace(/[,，\s]/g, "") : "";
+  if (!/^\d+(\.\d+)?$/.test(raw)) return "金額要是數字";
+  const amount = Math.round(Number(raw) * 100) / 100;
+  if (amount <= 0) return "金額要大於 0";
   if (amount > 100_000_000) return "金額太大";
   const currency = CURRENCIES.includes(b.currency as Currency) ? (b.currency as Currency) : null;
   if (!currency) return "幣別不對";
@@ -76,14 +79,28 @@ export function parseTxnInput(body: unknown): NewTxn | string {
   if (payment === undefined) return "付款方式不對";
   const description = typeof b.description === "string" ? b.description.trim().slice(0, 200) : "";
   // 小數只留到兩位（台幣、日圓通常是整數）
-  return { description, amount: Math.round(amount * 100) / 100, currency, type, categoryId, payment, date: b.date };
+  return { description, amount, currency, type, categoryId, payment, date: b.date };
 }
 
-/** 沒有 Notion 公式值時自己換算 */
-export function toJpy(amount: number, currency: string): number {
+/** 1 單位外幣＝幾日圓。App 每天向歐洲央行匯率（frankfurter.app）更新；連不上才用這組粗估值（2026-12，未逐一核對） */
+export const FALLBACK_JPY_RATES: Record<string, number> = { USD: 150, EUR: 160, GBP: 190, KRW: 0.1 };
+
+/** JPY／TWD 沒有 Notion 公式值時、以及其他幣別（USD、EUR、GBP、KRW）一律由 App 換算 */
+export function toJpy(amount: number, currency: string, rates: Record<string, number> = FALLBACK_JPY_RATES): number {
   if (currency === "JPY") return amount;
   if (currency === "TWD") return Math.round(amount * TWD_TO_JPY);
-  return 0;
+  const rate = rates[currency] ?? FALLBACK_JPY_RATES[currency];
+  return rate ? Math.round(amount * rate) : 0;
+}
+
+/** 其他幣別不信 Notion 公式（公式只認 JPY／TWD），JPY／TWD 優先用公式值 */
+export const usesNotionJpy = (currency: string) => currency === "JPY" || currency === "TWD";
+
+/** frankfurter 回的「1 日圓＝多少外幣」→「1 外幣＝多少日圓」；壞掉的值略過 */
+export function invertRates(perJpy: Record<string, unknown>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [c, v] of Object.entries(perJpy)) if (typeof v === "number" && v > 0) out[c] = 1 / v;
+  return out;
 }
 
 /** 項目名稱比對用：去空白、全形轉半形、小寫 */

@@ -121,4 +121,12 @@ describe("N3", () => {
     expect(dailySample(items, 10, "2026-10-27")).toEqual(dailySample(items, 10, "2026-10-27"));
     expect(dailySample(items, 10, "2026-10-27")).toHaveLength(10);
   });
+
+  it("quizUpdate：同一天再答對不升級，答錯照樣回 D+1", () => {
+    // 早上答對：D+1 階 → D+3
+    expect(quizUpdate("2026-12-07", "2026-12-06", "2026-12-07", true).nextReview).toBe("2026-12-10");
+    // 晚上同一題又答對：維持 12/10，不跳到 D+7
+    expect(quizUpdate("2026-12-07", "2026-12-07", "2026-12-10", true)).toEqual({ lastTested: "2026-12-07", result: "✅ 對", nextReview: "2026-12-10" });
+    expect(quizUpdate("2026-12-07", "2026-12-07", "2026-12-10", false).nextReview).toBe("2026-12-08");
+  });
 });

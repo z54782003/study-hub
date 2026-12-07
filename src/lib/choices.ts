@@ -4,7 +4,8 @@ import { readingKana } from "./speech";
 import { sameAsChinese, type RecallItem } from "./recall";
 import type { KanjiItem } from "./types";
 
-export type Choice = { ask: string; options: string[]; answer: string; lang: "ja" | "zh" };
+/** note：讀音欄寫了不只一種讀法時，答完顯示「也念 …」（正解以課本＝第一個讀音為準） */
+export type Choice = { ask: string; options: string[]; answer: string; lang: "ja" | "zh"; note?: string };
 
 /** 字串 → 固定的亂數種子（同一題每次打開選項順序一樣） */
 function seeded(text: string) {
@@ -66,11 +67,12 @@ function oneEdit(s: string): { kind: Edit; text: string }[] {
 }
 
 /** 三個看起來很像、但不對的讀音：先放大小字（しゃ→しや），再輪流拿清濁音、長音、促音 */
-export function nearReadings(reading: string, seedText = reading): string[] {
+export function nearReadings(reading: string, seedText = reading, alsoRight: string[] = []): string[] {
   const rand = seeded(seedText);
   const found: string[] = [];
+  // 讀音欄的其他讀法（なん／なに）也是對的，不能拿來當錯的選項
   const take = (xs: string[]) => {
-    for (const x of xs) if (found.length < 3 && x && x !== reading && !found.includes(x)) return void found.push(x);
+    for (const x of xs) if (found.length < 3 && x && x !== reading && !alsoRight.includes(x) && !found.includes(x)) return void found.push(x);
   };
   const edits = oneEdit(reading);
   const byKind = (k: Edit) => shuffle(edits.filter((e) => e.kind === k).map((e) => e.text), rand);
@@ -89,6 +91,18 @@ export function nearReadings(reading: string, seedText = reading): string[] {
 // ── 出題 ──────────────────────────────────────────────
 
 const hasKanji = (s: string) => /[一-鿿々]/.test(s);
+
+/** 讀音欄「なん／なに」：第一個是課本的讀音（正解），其餘是也對的讀法 */
+export function otherReadings(raw: string): string[] {
+  const first = readingKana(raw, "");
+  const parts = raw
+    .replace(/[（(［\[][^）)］\]]*[）)］\]]/g, "")
+    .split(/[／/、,]/)
+    .map((x) => x.replace(/[.\-〜～~\s]/g, "").trim());
+  return [...new Set(parts)].filter((x) => x && x !== first && !hasKanji(x));
+}
+
+const altNote = (reading: string, alts: string[]) => (alts.length ? `也念 ${alts.join("、")}；這裡以課本的「${reading}」為準` : undefined);
 const shortMeaning = (m: string) => m.split(/[；;]/)[0].trim();
 
 /** 這題的選擇題；做不出四個選項就回傳 null（改出填空） */
@@ -98,9 +112,10 @@ export function choiceQuestion(item: RecallItem, pool: RecallItem[]): Choice | n
   const lang = item.kind === "vocab" ? item.lang : "ja";
   const reading = lang === "ja" ? readingKana(item.reading, "") : "";
   if (lang === "ja" && hasKanji(item.word) && reading && !hasKanji(reading)) {
-    const wrong = nearReadings(reading, item.id);
+    const alts = otherReadings(item.reading);
+    const wrong = nearReadings(reading, item.id, alts);
     if (wrong.length < 3) return null;
-    return { ask: "選出正確的讀音", options: shuffle([reading, ...wrong], rand), answer: reading, lang: "ja" };
+    return { ask: "選出正確的讀音", options: shuffle([reading, ...wrong], rand), answer: reading, lang: "ja", note: altNote(reading, alts) };
   }
   // 英文、純假名：選中文意思
   const answer = shortMeaning(item.meaning);
@@ -122,10 +137,11 @@ export function kanjiChoices(item: KanjiItem, pool: KanjiItem[]): KanjiStep[] {
   for (const ex of item.examples) {
     const reading = readingKana(ex.reading, "");
     if (seen.has(ex.word) || !hasKanji(ex.word) || !reading || hasKanji(reading)) continue;
-    const wrong = nearReadings(reading, item.id + ex.word);
+    const alts = otherReadings(ex.reading);
+    const wrong = nearReadings(reading, item.id + ex.word, alts);
     if (wrong.length < 3) continue;
     seen.add(ex.word);
-    steps.push({ prompt: ex.word, ask: "選出正確的讀音", options: shuffle([reading, ...wrong], rand), answer: reading, lang: "ja" });
+    steps.push({ prompt: ex.word, ask: "選出正確的讀音", options: shuffle([reading, ...wrong], rand), answer: reading, lang: "ja", note: altNote(reading, alts) });
   }
   // 中文意思就是同一個字（歌→歌、体→身體）：考意思等於送分，只在意思和中文不同時才考（貝→貝類 照樣算同字）
   if (sameAsChinese(item.kanji, item.meaning)) return steps;

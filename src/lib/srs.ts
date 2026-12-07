@@ -16,6 +16,8 @@ export function quizNextInterval(
 }
 
 export function quizUpdate(today: string, lastTested: string | null, nextReview: string | null, correct: boolean) {
+  // 同一天再答對一次（到期複習答過、又在題目練習答到）不再升一級，免得還沒記熟就跳到 D+7；答錯照樣拉回 D+1
+  if (correct && lastTested === today && nextReview) return { lastTested: today, result: "✅ 對" as const, nextReview };
   return {
     lastTested: today,
     result: correct ? ("✅ 對" as const) : ("❌ 錯" as const),

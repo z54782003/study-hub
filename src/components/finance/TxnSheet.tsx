@@ -205,7 +205,7 @@ export function TxnSheetHost() {
                 aria-label="金額"
                 placeholder="0"
                 value={form.amount}
-                onChange={(e) => set({ amount: e.target.value.replace(/[^\d.,，]/g, "") })}
+                onChange={(e) => set({ amount: e.target.value.normalize("NFKC").replace(/[^\d.,，]/g, "") })}
                 className="h-[52px] min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 text-right text-[26px] font-bold tabular-nums outline-none focus:border-accent"
               />
             </div>

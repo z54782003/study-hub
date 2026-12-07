@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryMemory, daySpent, dueStatements, groupByDay, lastPayment, monthSummary, parseTxnInput, recentCategoryIds, toJpy, type Category, type Statement, type Txn } from "./finance";
+import { categoryMemory, daySpent, dueStatements, groupByDay, lastPayment, monthSummary, parseTxnInput, recentCategoryIds, toJpy, invertRates, type Category, type Statement, type Txn } from "./finance";
 
 const CAT_A = "3eb097c5-7668-81ea-b11b-fc5033c42f75";
 const CAT_B = "3eb097c5-7668-819f-a0d7-da73d08b26df";
@@ -16,7 +16,7 @@ describe("parseTxnInput", () => {
   });
   it("擋掉不合法的值", () => {
     expect(parseTxnInput({ ...ok, amount: 0 })).toBe("金額要大於 0");
-    expect(parseTxnInput({ ...ok, amount: "abc" })).toBe("金額要大於 0");
+    expect(parseTxnInput({ ...ok, amount: "abc" })).toBe("金額要是數字");
     expect(parseTxnInput({ ...ok, currency: "USD" })).toBe("幣別不對");
     expect(parseTxnInput({ ...ok, payment: "Visa" })).toBe("付款方式不對");
     expect(parseTxnInput({ ...ok, categoryId: "abc" })).toBe("類別不對");
@@ -94,5 +94,19 @@ describe("parseTxnInput: 真實日期", () => {
     expect(parseTxnInput({ ...ok, date: "2026-02-30" })).toBe("日期不對");
     expect(parseTxnInput({ ...ok, date: "2026-13-01" })).toBe("日期不對");
     expect(parseTxnInput({ ...ok, date: "2028-02-29" })).toMatchObject({ date: "2028-02-29" });
+  });
+
+  it("toJpy：外幣照匯率換算；parseTxnInput 接受全形數字、擋 0", () => {
+    expect(toJpy(10, "USD", { USD: 150 })).toBe(1500);
+    expect(toJpy(1000, "KRW")).toBe(100);
+    expect(toJpy(100, "TWD")).toBe(490);
+    expect(toJpy(5, "XXX")).toBe(0);
+    expect(invertRates({ USD: 0.0066, EUR: "x", GBP: 0 })).toEqual({ USD: 1 / 0.0066 });
+    const base = { currency: "JPY", type: "Expense", date: "2026-12-07" };
+    expect(parseTxnInput({ ...base, amount: "１２００" })).toMatchObject({ amount: 1200 });
+    expect(parseTxnInput({ ...base, amount: "1,200" })).toMatchObject({ amount: 1200 });
+    expect(parseTxnInput({ ...base, amount: 0.004 })).toBe("金額要大於 0");
+    expect(parseTxnInput({ ...base, amount: "1e3" })).toBe("金額要是數字");
+    expect(parseTxnInput({ ...base, amount: "abc" })).toBe("金額要是數字");
   });
 });

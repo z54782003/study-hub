@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choiceQuestion, kanjiChoices, nearReadings } from "./choices";
+import { choiceQuestion, kanjiChoices, nearReadings, otherReadings } from "./choices";
 import type { N3WordItem, VocabItem } from "./types";
 
 const vocab = (id: string, word: string, reading: string, meaning: string, lang: "ja" | "en" = "ja") =>
@@ -70,5 +70,24 @@ describe("kanjiChoices", () => {
   });
   it("gives nothing when there are no examples and not enough other meanings", () => {
     expect(kanjiChoices(k("t", "体", "身體"), [])).toEqual([]);
+  });
+});
+
+describe("課本讀音為準：其他讀法不當錯的選項，寫在解析", () => {
+  it("otherReadings 拿讀音欄第一個以外的讀法", () => {
+    expect(otherReadings("なん／なに")).toEqual(["なに"]);
+    expect(otherReadings("ばっかり（口語）／ばかり")).toEqual(["ばかり"]);
+    expect(otherReadings("しゃしん")).toEqual([]);
+  });
+  it("ばっかり／ばかり：選項不出 ばかり，答案是 ばっかり，note 寫也念", () => {
+    // 不排除的話，ばっかり 拿掉促音就是 ばかり
+    expect(["x", "y", "z", "w"].flatMap((seed) => nearReadings("ばっかり", seed))).toContain("ばかり");
+    for (const id of ["a", "b", "c", "d", "e"]) {
+      const q = choiceQuestion(vocab(id, "許り", "ばっかり／ばかり", "只是"), []);
+      expect(q?.answer).toBe("ばっかり");
+      expect(q?.options).not.toContain("ばかり");
+      expect(q?.note).toBe("也念 ばかり；這裡以課本的「ばっかり」為準");
+    }
+    expect(choiceQuestion(vocab("a", "写真", "しゃしん", "照片"), [])?.note).toBeUndefined();
   });
 });

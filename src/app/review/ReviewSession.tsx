@@ -787,7 +787,10 @@ function RecallCard({ item, asChoice, pool, onDone, onSkip }: { item: RecallItem
           </div>
         ) : null}
         {choice && result ? (
-          <div className="mt-4 border-t border-line pt-4"><RecallDetail item={item} /></div>
+          <div className="mt-4 border-t border-line pt-4">
+            {choice.note && <p className="mb-3 text-sm text-muted" lang="ja">{choice.note}</p>}
+            <RecallDetail item={item} />
+          </div>
         ) : choice ? null : !result || failed ? (
           <input
             value={draft}
@@ -890,6 +893,7 @@ function KanjiChoiceCard({ item, steps, onDone }: { item: KanjiItem; steps: Kanj
                   </span>
                   <span lang={s.lang === "ja" ? "ja" : "zh-Hant"}>{s.answer}</span>
                   {picks[k] !== s.answer && <span className="text-muted">（你選：{picks[k] || "不會"}）</span>}
+                  {s.note && <span className="text-muted">（{s.note}）</span>}
                 </li>
               ))}
             </ul>
