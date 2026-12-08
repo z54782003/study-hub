@@ -35,6 +35,7 @@ import type { PageObjectResponse } from "@notionhq/client";
 import {
   engineReading,
   finishSentence,
+  hiraganaRetry,
   FIXED_READINGS,
   JA_AUDIO_RULES,
   contourText,
@@ -259,6 +260,16 @@ async function makeSentence(text: string, sp: Speaker, synth: boolean, shape?: {
       q2 = q3;
     }
   }
+  // 改送片假名還是唸錯的詞（公欠届（こうけつとどけ）→ コーケット／ドケ）：改送平假名再試一次，真的比較對才採用
+  const still2 = misalignedSegments(segs, q2.accent_phrases);
+  const hira = hiraganaRetry(plan, still2);
+  if (hira.size) {
+    const q4 = await audioQuery(sentenceInput(segs, plan.override, hira), sp);
+    if (misalignedSegments(segs, q4.accent_phrases).size < still2.size) {
+      plan = { ...plan, hira };
+      q2 = q4;
+    }
+  }
   const done = finishSentence(segs, plan, q2.accent_phrases);
   // 卡片的單字照聲調塑形（係①「係の人」引擎會唸成低高低）；比對讀音用的是塑形前的，只改音高
   const shaped = shape ? shapeWordInSentence(q2.accent_phrases as unknown as { moras: Mora[] }[], shape.kana, shape.pitch) : 0;
@@ -267,7 +278,7 @@ async function makeSentence(text: string, sp: Speaker, synth: boolean, shape?: {
     segs,
     done,
     engine: engineReading(q.accent_phrases) + (q2 !== q ? ` → ${engineReading(q2.accent_phrases)}` : ""),
-    input: sentenceInput(segs, plan.override),
+    input: sentenceInput(segs, plan.override, plan.hira),
     wav: synth ? await synthesis(q2, sp) : null,
   };
 }

@@ -361,12 +361,15 @@ export function parseSentence(raw: string): Seg[] {
   return segs;
 }
 
-/** 送引擎的文字；override 裡的 ruby（段落編號）改送標註的讀音（片假名） */
-export function sentenceInput(segs: Seg[], override: Set<number> = new Set()): string {
+/**
+ * 送引擎的文字；override 裡的 ruby（段落編號）改送標註的讀音（片假名）。
+ * hira 裡的改送平假名：一長串片假名引擎會斷錯詞（コウケツトドケ → コーケット／ドケ），平假名反而唸對（公欠届）。
+ */
+export function sentenceInput(segs: Seg[], override: Set<number> = new Set(), hira: Set<number> = new Set()): string {
   return sayAs(
     segs
       .map((s, i) => {
-        if (s.kind === "ruby") return override.has(i) ? toKata(s.reading) : s.base;
+        if (s.kind === "ruby") return override.has(i) ? (hira.has(i) ? s.reading : toKata(s.reading)) : s.base;
         return s.kind === "punct" ? (s.text === "／" || s.text === "/" ? "。" : s.text) : s.text;
       })
       .join(""),
@@ -470,8 +473,13 @@ export type SentencePlan = {
   input: string;
   /** 要改送讀音的段落；空的＝不用改 */
   override: Set<number>;
+  /** override 裡改送平假名的（片假名還是唸錯時才試） */
+  hira?: Set<number>;
   note: string;
 };
+
+/** 改送片假名讀音後還對不上的詞：下一步改送平假名再試 */
+export const hiraganaRetry = (plan: SentencePlan, still: Set<number>) => new Set([...still].filter((i) => plan.override.has(i)));
 
 /**
  * 改送讀音後，還對不上的假名如果緊接在標了讀音的漢字後面（冷（ひ）やす 唸成 ヒエヤス、静（しず）か 唸成 シズカカ），
@@ -496,7 +504,7 @@ export function finishSentence(segs: Seg[], plan: SentencePlan, engineAfter: Eng
     const s = segs[i];
     return s.kind === "ruby" ? `${s.base}（${s.reading}）` : s.kind === "punct" ? "" : s.text;
   };
-  if (plan.override.size) notes.push(`改送讀音：${[...plan.override].map(word).join("、")}`);
+  if (plan.override.size) notes.push(`改送讀音：${[...plan.override].map((i) => word(i) + (plan.hira?.has(i) ? "（平假名）" : "")).join("、")}`);
   if (still.size) notes.push(`還是對不上：${[...still].map(word).filter(Boolean).join("、")}`);
   const unknown = segs.filter((s): s is Extract<Seg, { kind: "other" }> => s.kind === "other" && s.unknownKanji).map((s) => s.text);
   if (unknown.length) notes.push(`沒標讀音的漢字：${unknown.join("、")}`);

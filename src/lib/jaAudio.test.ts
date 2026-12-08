@@ -103,6 +103,10 @@ describe("sentences", () => {
     const segs = parseSentence("（ノックして）失礼（しつれい）します。");
     expect(segs.map((s) => s.kind)).toEqual(["ruby", "kana", "punct"]);
     expect(sentenceInput(segs)).toBe("失礼します。");
+    // 片假名還是唸錯的詞改送平假名（公欠届：コウケツトドケ 會被斷成 コーケット／ドケ）
+    const kouketsu = parseSentence("公欠届（こうけつとどけ）を出（だ）す");
+    expect(sentenceInput(kouketsu, new Set([0]))).toBe("コウケツトドケを出す");
+    expect(sentenceInput(kouketsu, new Set([0]), new Set([0]))).toBe("こうけつとどけを出す");
     const odd = parseSentence("社長（しゃちょう）が3時（じ）に来ます。");
     expect(odd.find((s) => s.kind === "other" && s.unknownKanji)).toMatchObject({ text: "来" });
   });
