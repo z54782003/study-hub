@@ -19,6 +19,14 @@ export function speakableJa(reading: string, fallback = ""): string {
 const WORD_KANA = new Set("学生証 自分".split(" "));
 
 /** 讀音開頭是「は」「へ」的（はたち、歯（は））換成片假名：平假名的話語音會當成助詞唸成 wa／e */
+/** 數字開頭的讀音（「3時（さんじ）」「20日（はつか）」「5,500円（ごせんごひゃくえん）」）：讀音第一個假名對得上數字的唸法，就是連數字一起標的 */
+const NUMBER_HEADS: Record<string, string> = { "1": "いひつじとせ", "2": "にふは", "3": "さみ", "4": "よし", "5": "ごい", "6": "ろむ", "7": "なし", "8": "はよ", "9": "くきこ" };
+export const NUMBER_READING = /([0-9０-９][0-9０-９,，]*)([\u4e00-\u9fff々〆ヶ]+)[（(]([\u3040-\u309fー]+)[）)]/g;
+export function readingHasNumber(num: string, reading: string): boolean {
+  const lead = num.normalize("NFKC").replace(/^[0,]+/, "")[0] ?? "";
+  return !!lead && (NUMBER_HEADS[lead] ?? "").includes(reading[0]);
+}
+
 const safeKana = (kana: string) => (/^[はへ]/.test(kana) ? kana.replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60)) : kana);
 
 /** 例句要照寫的唸的單字：只有單字按鈕也照寫的唸時才保留（不然兩邊不一致） */
@@ -119,8 +127,8 @@ export function fixPrefixReading(text: string): string {
 
 export function stripReadings(text: string, keep = ""): string {
   text = fixPrefixReading(text);
-  // 拆不開的數字＋漢字（10日（とおか）、2人（ふたり））：讀音已含數字，把前面的數字一起吃掉，不然會多唸「じゅう」
-  text = text.replace(/[0-9０-９]+(?=[日人歳才][（(](?:とおか|ついたち|ふつか|みっか|よっか|いつか|むいか|なのか|ようか|ここのか|はつか|ひとり|ふたり|はたち)[）)])/g, "");
+  // 讀音連數字一起標的（3時（さんじ））：整段換成讀音，不然會唸成「さん さんじ」
+  text = text.replace(NUMBER_READING, (all, num: string, _k: string, kana: string) => (readingHasNumber(num, kana) ? safeKana(kana) : all));
   // 例句裡的單字本身：單字按鈕照寫的唸，例句也照寫的唸，兩邊才一致（たこ焼（や）き → たこ焼き）
   if (keep) {
     const pattern = [...keep].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + (/[\u4e00-\u9fff々]/.test(c) ? "(?:[（(][\u3040-\u30ffー・\\s]+[）)])?" : "")).join("");
