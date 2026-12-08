@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupBySection, sectionTitle } from "./lessonOrder";
+import { groupBySection, sectionTitle, textbookOnly } from "./lessonOrder";
 
 describe("lesson vocab order", () => {
   it("cleans section headings", () => {
@@ -21,5 +21,14 @@ describe("lesson vocab order", () => {
   });
   it("keeps everything in one untitled group without an index", () => {
     expect(groupBySection([{ word: "a" }], [])).toEqual([{ title: "", words: [{ word: "a" }] }]);
+  });
+  it("textbookOnly keeps words in the table (補 included), drops teacher extras", () => {
+    const sections = [
+      { title: "4-1 生活を楽しむ", words: ["質問・する", "必要(な)"] },
+      { title: "補 話読聞書・もう一度聞こう", words: ["味"] },
+    ];
+    const words = ["質問する", "必要", "味", "おまけ"].map((word) => ({ word }));
+    expect(textbookOnly(words, sections)).toEqual([{ word: "質問する" }, { word: "必要" }, { word: "味" }]);
+    expect(textbookOnly(words, [])).toEqual(words);
   });
 });

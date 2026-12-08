@@ -5,7 +5,7 @@ import { isFullBlock } from "@notionhq/client";
 import { DS, EXAMS, GRAMMAR_ORDER, LESSON_AUDIO_PAGE, TEXTBOOK_INDEX_PARENTS, N3_BATCH_SIZE, N3_DUE_LIMIT, QUIZ_DAILY_LIMIT, TZ, W3_PARENT_PAGE } from "./config";
 import { addDays, diffDays, formatJP, isWeekend, todayISO } from "./dates";
 import { gradeWithAi } from "./ai";
-import { groupBySection, sectionTitle, type IndexSection } from "./lessonOrder";
+import { groupBySection, sectionTitle, textbookOnly, type IndexSection } from "./lessonOrder";
 import { parseDetail, type N3Detail } from "./n3Detail";
 import { autoGrade, gradeChoice, parseChoices } from "./grading";
 import { MOCK_NOTE_ID, mockAnswer, mockHistory, mockN3Detail, mockJournal, mockReview, mockToday, mockVocab } from "./mock";
@@ -448,7 +448,21 @@ const ENGLISH_NOT_MASTERED = {
 
 /** 全部課或英文：先只讀「熟悉度」拿全部候選（不截斷、很輕），照規則排好再只讀被選中的頁 */
 async function pickVocab(and: object[], s: Extract<ReviewSource, { src: "vocab" }>): Promise<VocabItem[]> {
-  const light = await queryAll(DS.vocab, { and } as never, undefined, 5000, ["熟悉度"]);
+  let light = await queryAll(DS.vocab, { and } as never, undefined, 5000, s.lang === "ja" && s.level ? ["熟悉度", "單字", "課次"] : ["熟悉度"]);
+  // 日文指定課本：每課只留課本單字表上的字（老師補充的不考）
+  if (s.lang === "ja" && s.level) {
+    const level = s.level;
+    const byLesson = new Map<number, typeof light>();
+    for (const p of light) {
+      const n = Number(/L(\d+)$/.exec(select(p, "課次") ?? "")?.[1]);
+      byLesson.set(n, [...(byLesson.get(n) ?? []), p]);
+    }
+    const kept = await mapLimit([...byLesson], 3, async ([n, pages]) => {
+      const sections = await cachedLessonSections(level, n).catch(() => [] as IndexSection[]);
+      return textbookOnly(pages.map((p) => ({ p, word: text(p, "單字") })), sections).map((x) => x.p);
+    });
+    light = kept.flat();
+  }
   // 忘記 → 學習中 → 未學 → 熟悉 → 精通，同一級隨機
   const ids = shuffle(light)
     .sort((a, b) => (VOCAB_RANK[select(a, "熟悉度") ?? "未學"] ?? 2) - (VOCAB_RANK[select(b, "熟悉度") ?? "未學"] ?? 2))
@@ -480,6 +494,17 @@ async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<Vo
     const groups = groupBySection(items, await cachedLessonSections(s.level, s.lessons[0]).catch(() => [] as IndexSection[]));
     items = groups.find((g) => g.title === s.section)?.words ?? [];
   }
+  // 只考課本單字表上的字（含「補」小節），老師補充的不考
+  items = (
+    await Promise.all(
+      s.lessons.map(async (n) =>
+        textbookOnly(
+          items.filter((i) => i.lesson === `${s.level} L${n}`),
+          await cachedLessonSections(s.level!, n).catch(() => [] as IndexSection[]),
+        ),
+      ),
+    )
+  ).flat();
   // 聽寫只出有發音檔的字（單字音檔，或能挖空的例句音檔）；沒產生音檔的字等 gen-audio 補上
   if (s.qmode === "listen") items = items.filter((i) => i.audio || blankExample(i));
   // 忘記 → 學習中 → 未學 → 熟悉 → 精通，同一級隨機

@@ -27,3 +27,12 @@ export function groupBySection<T extends { word: string }>(words: T[], sections:
   for (const w of sorted) groups.get(sectionOf.get(normWord(w.word)) ?? "補充")!.push(w);
   return order.map((title) => ({ title, words: groups.get(title)! })).filter((g) => g.words.length);
 }
+
+/**
+ * 單字測驗只考課本單字表上的字（含「補」小節：話読聞書・もう一度聞こう），老師補充、表上沒有的不考。
+ * 這一課讀不到單字表（索引頁沒建、沒連線）時不過濾，照舊全部出。
+ */
+export function textbookOnly<T extends { word: string }>(words: T[], sections: IndexSection[]): T[] {
+  const inBook = new Set(sections.flatMap((s) => s.words.map(normWord)));
+  return inBook.size ? words.filter((w) => inBook.has(normWord(w.word))) : words;
+}
