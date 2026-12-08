@@ -111,3 +111,16 @@ describe("stripReadings: 數字連讀音", () => {
     expect(stripReadings("3日（か）")).toContain("3");
   });
 });
+
+describe("readings that include the number", () => {
+  it("reads the whole reading instead of the digits plus the reading", () => {
+    expect(stripReadings("3時（さんじ）半（はん）です。")).toBe("さんじハンです。");
+    expect(stripReadings("5,500円（ごせんごひゃくえん）です。")).toBe("ごせんごひゃくえんです。");
+    expect(stripReadings("20日（はつか）")).toBe("ハツカ");
+    expect(stripReadings("１，２００円（せんにひゃくえん）")).toBe("せんにひゃくえん");
+  });
+  it("keeps the digits when the reading is only for the kanji", () => {
+    expect(stripReadings("15日（にち）")).toBe("15にち");
+    expect(stripReadings("4、5回（かい）")).toBe("4、5かい");
+  });
+});

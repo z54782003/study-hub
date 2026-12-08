@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Speak } from "@/components/Speak";
 import { Ruby } from "@/components/Ruby";
-import { splitLine, type SpeakingSet } from "@/lib/speaking";
+import { Speak } from "@/components/Speak";
+import { hasReadings } from "@/lib/furigana";
+import { answerSegments, answerSpeech, splitLine, type SpeakingSet } from "@/lib/speaking";
 
 /** 一個題組：課本那一題的圖，下面①②③…先自己說，再點開答え例 */
 export function SpeakingSetCard({ set }: { set: SpeakingSet }) {
@@ -59,7 +60,7 @@ export function SpeakingSetCard({ set }: { set: SpeakingSet }) {
       <ol className="divide-y divide-line">
         {set.items.map((it, i) => {
           const shown = open.has(i);
-          const speech = it.lines.map((l) => splitLine(l).text).join("");
+          const speech = it.lines.map((l) => answerSpeech(splitLine(l).text)).join("");
           return (
             <li key={i} className="px-4 py-2.5">
               <button type="button" onClick={() => toggle(i)} aria-expanded={shown} className="flex w-full items-center gap-2 text-left">
@@ -71,16 +72,25 @@ export function SpeakingSetCard({ set }: { set: SpeakingSet }) {
               </button>
               {shown && (
                 <div className="mt-1.5 flex items-start gap-1">
-                  <div className="min-w-0 flex-1 space-y-0.5 text-[15px] leading-loose" lang="ja">
+                  <div className={`min-w-0 flex-1 space-y-1 text-[15px] ${it.lines.some(hasReadings) ? "leading-[2.2]" : "leading-relaxed"}`} lang="ja">
                     {it.lines.map((l, j) => {
                       const s = splitLine(l);
                       return (
                         <p key={j} className="grid grid-cols-[auto_1fr] gap-x-2">
-                          <span className={`min-w-[1.6em] pt-1 text-[13px] font-bold ${s.alt ? "text-muted" : "text-accent"}`}>
-                            {s.alt ? `或 ${s.speaker}` : s.speaker}
+                          <span className={`min-w-[1.6em] text-[13px] font-bold ${s.alt ? "text-muted" : "text-accent"}`}>
+                            {s.alt && "或 "}
+                            <Ruby text={s.speaker} />
                           </span>
-                          <span className="pt-1">
-                            <Ruby text={s.text} />
+                          <span>
+                            {answerSegments(s.text).map((seg, k) =>
+                              seg.optional ? (
+                                <span key={k} className="text-muted">
+                                  <Ruby text={seg.text} />
+                                </span>
+                              ) : (
+                                <Ruby key={k} text={seg.text} />
+                              ),
+                            )}
                           </span>
                         </p>
                       );
