@@ -133,6 +133,8 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
   // チャレンジ／やってみよう各音檔有自己的スクリプト（課本索引「## 音檔スクリプト」底下）
   // 「ST1 1」「ST1 やってみよう 2」：跟音檔標籤對應
   const scripts = transcript.filter((p) => p.heading === "チャレンジ").flatMap((p) => p.scenes);
+  // 話読聞書的音檔是對話時（L7、L10），スクリプト放在「### 話読聞書」
+  const readScript = scripts.filter((s) => s.title === "話読聞書").flatMap((s) => s.lines);
   // 一軌包含好幾段（やってみよう 1〜3）時，把各段的スクリプト接起來
   const sceneText = (t: Row): Scene | undefined => {
     if (!t.st) return undefined;
@@ -214,6 +216,11 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
         {tab === "read" && read.length > 0 && (
           <div className="card overflow-hidden">
             {read.map(row)}
+            {readScript.length > 0 && (
+              <Reveal label="看スクリプト">
+                <Lines lines={readScript} />
+              </Reveal>
+            )}
             {story && (
               <Reveal label="看短文">
                 <Transcript part={story} />
