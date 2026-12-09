@@ -2,9 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getGoals, getHistoryView, today } from "@/lib/data";
 import { Icon } from "@/components/Icon";
-import { Ruby } from "@/components/Ruby";
-import { hasReadings, normalizeReadings } from "@/lib/furigana";
 import { MonthSwipe } from "./MonthSwipe";
+import { DayAttempts } from "./DayAttempts";
 import { JournalTab } from "./JournalTab";
 import { MoneyTab } from "./MoneyTab";
 import { formatJP } from "@/lib/dates";
@@ -73,16 +72,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const lastWeek = weekSummary(now, stats, 1);
   const weakest = week.kinds.find((k) => k.pct < 80);
   const selectedStat = stats[selected] ?? { n: dayItems.length, ok: dayItems.filter((a) => a.correct).length, kinds: {} };
-  const byKind = Object.entries(
-    dayItems.reduce<Record<string, { n: number; ok: number }>>((m, a) => {
-      const k = (m[a.kind || "其他"] ??= { n: 0, ok: 0 });
-      k.n++;
-      if (a.correct) k.ok++;
-      return m;
-    }, {}),
-  );
-  const kind = byKind.some(([k]) => k === q.k) ? q.k : null;
-  const wrong = dayItems.filter((a) => !a.correct && (!kind || (a.kind || "其他") === kind));
   const url = (p: { m?: string; d?: string; k?: string | null }) => {
     const sp = new URLSearchParams({ m: p.m ?? month, d: p.d ?? selected });
     if (p.k) sp.set("k", p.k);
@@ -225,53 +214,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
           {selected === now ? "看今天要做的事" : "看這天要做的事"}
           <Icon name="chevron" size={16} stroke={2.2} className="ml-auto text-muted" />
         </Link>
-        {byKind.length > 0 && (
-          <nav aria-label="類型" className="mb-3 flex flex-wrap gap-1.5">
-            <Link
-              href={url({ k: null })}
-              scroll={false}
-              className={`flex h-9 items-center rounded-full border px-3 text-sm font-semibold ${!kind ? "border-ink bg-ink text-bg" : "border-line bg-card text-ink-2"}`}
-            >
-              全部
-            </Link>
-            {byKind.map(([k, v]) => (
-              <Link
-                key={k}
-                href={url({ k })}
-                scroll={false}
-                className={`flex h-9 items-center rounded-full border px-3 text-sm font-semibold ${kind === k ? "border-ink bg-ink text-bg" : "border-line bg-card text-ink-2"}`}
-              >
-                {k} <span className="ml-1 tabular-nums opacity-70">{v.ok}/{v.n}</span>
-              </Link>
-            ))}
-          </nav>
-        )}
-        {dayItems.length > 0 && wrong.length === 0 && <p className="text-sm text-muted">{kind ? `${kind}沒有錯題` : "這天沒有錯題"}</p>}
-        {wrong.length > 0 && (
-          <ul className="card divide-y divide-line overflow-hidden">
-            {wrong.map((a) => (
-              <li key={a.id}>
-                <a href={a.url} target="_blank" rel="noreferrer" className="flex items-start gap-2 px-4 py-3 text-sm">
-                  <span className="min-w-0 flex-1">
-                    <span className="tag mr-2 bg-card-2 text-ink-2">{a.kind}</span>
-                    <span lang="ja">{a.title}</span>
-                    {a.answer && (
-                      <span className="mt-1 block text-bad" lang="ja">
-                        ✗ {a.answer}
-                      </span>
-                    )}
-                    {a.reference && (
-                      <span className={`block text-ok ${hasReadings(normalizeReadings(a.reference)) ? "pt-1 leading-[2.2]" : ""}`} lang="ja">
-                        ✓ <Ruby text={normalizeReadings(a.reference)} />
-                      </span>
-                    )}
-                  </span>
-                  <Icon name="external" size={16} stroke={2} className="mt-0.5 shrink-0 text-muted" label="在 Notion 開啟" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
+        <DayAttempts key={selected} items={dayItems} initialKind={q.k ?? null} />
       </section>
     </>
   );
