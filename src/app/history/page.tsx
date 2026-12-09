@@ -4,6 +4,7 @@ import { getGoals, getHistoryView, today } from "@/lib/data";
 import { Icon } from "@/components/Icon";
 import { MonthSwipe } from "./MonthSwipe";
 import { DayAttempts } from "./DayAttempts";
+import { KeepScroll } from "./KeepScroll";
 import { JournalTab } from "./JournalTab";
 import { MoneyTab } from "./MoneyTab";
 import { formatJP } from "@/lib/dates";
@@ -24,6 +25,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const month = q.m && /^\d{4}-\d{2}$/.test(q.m) && q.m <= thisMonth ? q.m : thisMonth;
   const selected = q.d && /^\d{4}-\d{2}-\d{2}$/.test(q.d) && q.d <= now ? q.d : month === thisMonth ? now : `${month}-01`;
   const tab = q.tab === "journal" || q.tab === "money" ? q.tab : "study";
+  const view = `${tab}|${month}|${selected}`;
   const tabs = (
     <>
       <h1 className="mb-3 text-[28px] leading-[34px] font-bold">紀錄</h1>
@@ -49,17 +51,17 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   );
   if (tab === "money")
     return (
-      <>
+      <KeepScroll key={view}>
         {tabs}
         <MoneyTab month={month} thisMonth={thisMonth} />
-      </>
+      </KeepScroll>
     );
   if (tab === "journal")
     return (
-      <>
+      <KeepScroll key={view}>
         {tabs}
         <JournalTab month={month} thisMonth={thisMonth} selected={selected} now={now} />
-      </>
+      </KeepScroll>
     );
 
   // 月曆只要每天的統計（過去的有快取）；作答內容只讀選的那一天
@@ -82,7 +84,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const [y, mo] = month.split("-").map(Number);
 
   return (
-    <>
+    <KeepScroll key={view}>
       {tabs}
 
       <section className="mb-4 grid grid-cols-3 gap-2 text-center">
@@ -148,14 +150,14 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
       <section className="card mb-5 p-4">
         <div className="mb-3 flex items-center">
-          <Link href={prev} scroll={false} aria-label="上個月" className="grid size-11 place-items-center text-accent">
+          <Link href={prev} scroll={false} data-keep-scroll aria-label="上個月" className="grid size-11 place-items-center text-accent">
             <Icon name="back" stroke={2.2} />
           </Link>
           <h2 className="flex-1 text-center text-[17px] font-bold tabular-nums">
             {y} 年 {mo} 月
           </h2>
           {next ? (
-            <Link href={next} scroll={false} aria-label="下個月" className="grid size-11 place-items-center text-accent">
+            <Link href={next} scroll={false} data-keep-scroll aria-label="下個月" className="grid size-11 place-items-center text-accent">
               <Icon name="chevron" stroke={2.2} />
             </Link>
           ) : (
@@ -180,7 +182,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                 <Link
                   key={c.day}
                   href={url({ d: c.day })}
-                  scroll={false}
+                  scroll={false} data-keep-scroll
                   aria-label={`${c.day} ${c.count} 題`}
                   aria-current={c.day === selected ? "date" : undefined}
                   className={`grid aspect-square place-items-center rounded-lg text-[13px] font-semibold tabular-nums ${SHADES[level(c.count)]} ${
@@ -216,7 +218,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         </Link>
         <DayAttempts key={selected} items={dayItems} initialKind={q.k ?? null} />
       </section>
-    </>
+    </KeepScroll>
   );
 }
 

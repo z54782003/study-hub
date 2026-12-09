@@ -518,7 +518,7 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
       )}
 
       {/* 答完後按鈕排在解析下面，不再浮在上面蓋住內容 */}
-      <div className={`mt-4 ${result ? "" : "sticky bottom-24"}`}>
+      <div className="sticky bottom-24 z-10 mt-4">
         {!result && choices ? (
           <button type="button" onClick={giveUp} disabled={grading} className="w-full rounded-2xl border border-line py-4 font-semibold text-muted">
             {grading ? "批改中…" : "不會"}
@@ -662,7 +662,7 @@ function ListenCard({ item, index, onDone, onSkip }: { item: VocabItem; index: n
       </article>
       {result && result.method !== "自評" && <Overrule key={item.id} aiSays={result.correct!} onChange={setOverride} />}
 
-      <div className={`mt-4 ${result ? "" : "sticky bottom-24"}`}>
+      <div className="sticky bottom-24 z-10 mt-4">
         {!result ? (
           <div className="grid grid-cols-[1fr_2fr] gap-3">
             <button type="button" onClick={giveUp} className="rounded-2xl border border-line py-4 font-semibold text-muted">
@@ -812,7 +812,7 @@ function RecallCard({ item, asChoice, pool, onDone, onSkip }: { item: RecallItem
       </article>
       {result && result.correct !== null && !choice && <Overrule key={item.id} aiSays={result.correct} onChange={setOverride} />}
 
-      <div className={`mt-4 ${result ? "" : "sticky bottom-24"}`}>
+      <div className="sticky bottom-24 z-10 mt-4">
         {choice && !result ? (
           <button type="button" onClick={giveUp} className="w-full rounded-2xl border border-line py-4 font-semibold text-muted">
             不會
@@ -902,7 +902,7 @@ function KanjiChoiceCard({ item, steps, onDone }: { item: KanjiItem; steps: Kanj
         )}
       </article>
 
-      <div className={`mt-4 ${answered ? "" : "sticky bottom-24"}`}>
+      <div className="sticky bottom-24 z-10 mt-4">
         {!answered ? (
           <button type="button" onClick={() => tapOk() && pick("")} className="w-full rounded-2xl border border-line py-4 font-semibold text-muted">
             不會
@@ -1110,7 +1110,7 @@ function VerbCard({ item, onDone }: { item: VerbItem; onDone: (p: Pending) => vo
         )}
       </article>
 
-      <div className={`mt-4 ${result !== null ? "" : "sticky bottom-24"}`}>
+      <div className="sticky bottom-24 z-10 mt-4">
         {result === null ? (
           item.mode === "conj" ? (
             <div className="grid grid-cols-[1fr_2fr] gap-3">

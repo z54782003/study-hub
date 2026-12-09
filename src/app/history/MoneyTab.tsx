@@ -38,14 +38,14 @@ export async function MoneyTab({ month, thisMonth }: { month: string; thisMonth:
   return (
     <div className="space-y-4">
       <div className="flex items-center">
-        <Link href={tab(shiftMonth(month, -1))} scroll={false} aria-label="上個月" className="grid size-11 place-items-center text-accent">
+        <Link href={tab(shiftMonth(month, -1))} scroll={false} data-keep-scroll aria-label="上個月" className="grid size-11 place-items-center text-accent">
           <Icon name="back" stroke={2.2} />
         </Link>
         <h2 className="flex-1 text-center text-[17px] font-bold tabular-nums">
           {y} 年 {mo} 月
         </h2>
         {!isThis ? (
-          <Link href={tab(shiftMonth(month, 1))} scroll={false} aria-label="下個月" className="grid size-11 place-items-center text-accent">
+          <Link href={tab(shiftMonth(month, 1))} scroll={false} data-keep-scroll aria-label="下個月" className="grid size-11 place-items-center text-accent">
             <Icon name="chevron" stroke={2.2} />
           </Link>
         ) : (

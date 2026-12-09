@@ -83,6 +83,8 @@
 - **登入**：production 沒設 APP_PASSWORD 回 503（不放行）；MOCK=1、本機 dev 放行。
 - **單字卡左右滑**（`src/components/useCardSwipe.ts`，日文單字卡、N3 單字卡共用，2026-12-02）：只接受手指／觸控筆（`pointerType` 不是 mouse），按下後 `setPointerCapture`；滑鼠以前拖選文字或在卡片外放開，卡片會一直跟著滑鼠跑。電腦用按鈕或鍵盤 ← →。
 - **同一頁只換參數的切換**（例：動詞變化表的形／組）：Next 換參數時不顯示 loading，資料回來前畫面不動，網路慢就像沒反應。資料量不大的就整包給 client 元件、在手機上切（紀錄頁那天的類型篩選 `src/app/history/DayAttempts.tsx`，2026-12-10；`src/app/ja/verbs/VerbTable.tsx`，`history.replaceState` 同步網址）；"use client" 檔案匯出的常數伺服器端拿不到值，共用常數放普通模組（`groups.ts`）。
+- **紀錄頁停在原地**（2026-12-10，`src/app/history/KeepScroll.tsx`）：點月曆日期、換月份的連結雖然 `scroll={false}`，Next.js 15.5 換頁後還是 focus 新內容的 h1，畫面跳回頁首。這類連結加 `data-keep-scroll`（左右滑換月份呼叫 `keepScroll()`），點之前記下位置、新內容掛上後 rAF 捲回去；`history/loading.tsx` 做得很高，載入中不會把捲動位置夾回 0。
+- 練習的底部按鈕（不會／送出／下一題）一律 `sticky bottom-24`：答完詳解變長也不用往下拉（2026-12-10 使用者要求）。
 - 登入限流：同一來源連錯 5 次鎖 10 分鐘（記在記憶體，`src/lib/loginLimit.ts`）。
 - 配色：中性色調暖（配合 Life Planner），主色藍和狀態色不變；圖示改藍色。
 - **字型與圖示**（2026-11-29 使用者從對照圖選的）：字型＝思源黑體 Noto Sans TC（`next/font/google`，build 時下載打包，`--font-noto-tc` → `--font-zh`）。心情、習慣、睡眠、步數、＋選單用 OpenMoji 黑色線條圖（`public/emoji/*.svg`，`<Emo name>` 用 CSS mask 上色、跟 currentColor，深色模式也可以），授權 CC BY-SA 4.0，紀錄頁日記分頁底部有標示。今日頁不要用 `truncate` 把字切成「…」（使用者不喜歡），改成寫短：考試的待辦說明用短名（`shortExamName`：動詞の形テスト→動詞の形…，／ 換成・）；考試格子照完整名稱＋範圍；還是太長就換行。

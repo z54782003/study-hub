@@ -40,14 +40,14 @@ export async function JournalTab({ month, thisMonth, selected, now }: { month: s
     <div className="space-y-4">
       <section className="card p-4">
         <div className="mb-3 flex items-center">
-          <Link href={prev} scroll={false} aria-label="上個月" className="grid size-11 place-items-center text-accent">
+          <Link href={prev} scroll={false} data-keep-scroll aria-label="上個月" className="grid size-11 place-items-center text-accent">
             <Icon name="back" stroke={2.2} />
           </Link>
           <h2 className="flex-1 text-center text-[17px] font-bold tabular-nums">
             {y} 年 {mo} 月<span className="ml-2 text-xs font-medium text-muted">寫了 {written} 天</span>
           </h2>
           {next ? (
-            <Link href={next} scroll={false} aria-label="下個月" className="grid size-11 place-items-center text-accent">
+            <Link href={next} scroll={false} data-keep-scroll aria-label="下個月" className="grid size-11 place-items-center text-accent">
               <Icon name="chevron" stroke={2.2} />
             </Link>
           ) : (
@@ -74,7 +74,7 @@ export async function JournalTab({ month, thisMonth, selected, now }: { month: s
               <Link
                 key={c.day}
                 href={url({ d: c.day })}
-                scroll={false}
+                scroll={false} data-keep-scroll
                 aria-label={`${c.day}${m ? ` 心情${m.label}` : ""} 習慣 ${c.count} 個`}
                 aria-current={c.day === selected ? "date" : undefined}
                 className={`relative grid aspect-square place-items-center rounded-lg text-[13px] font-semibold tabular-nums ${e?.mood ? MOOD_SHADE[e.mood] : "bg-card-2 text-ink"} ${
