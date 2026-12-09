@@ -14,7 +14,7 @@ import { GROUP_OF, VERB_CLASSES, conjugate, formsFor, parseVerb, type Verb, type
 import { VOA_BASE, VOA_FEEDS, parseVoaArticle, parseVoaFeed, type VoaArticle, type VoaFeedKey, type VoaItem } from "./voa";
 import { TADOKU_URL, parseTadoku, parseTadokuBook, type TadokuBook, type TadokuDetail } from "./tadoku";
 import { audioKey, lessonRows, lessonTitle, parseIndexPage, parseTranscript, type AudioRow, type IndexBlock, type TranscriptPart } from "./lessonAudio";
-import { parseNoteGrammar, type GrammarPoint, type NoteBlock, type Seg } from "./noteGrammar";
+import { noteCallouts, parseNoteGrammar, type GrammarPoint, type NoteBlock, type NoteCallout, type Seg } from "./noteGrammar";
 import { EN_OTHER, EN_TOPICS, LESSON_COUNT, LEVELS } from "./reviewSource";
 import { findChildPages } from "./childPages";
 import { byRank, cleanQuery, matchingExamples, vocabCardHref } from "./lookup";
@@ -1601,7 +1601,7 @@ export async function setClassNoteReview(id: string, value: string): Promise<voi
   await updatePage(id, { 複習: w.select(value) });
 }
 
-export type ClassNoteDetail = ClassNoteLink & { grammar: GrammarPoint[] };
+export type ClassNoteDetail = ClassNoteLink & { grammar: GrammarPoint[]; callouts: NoteCallout[] };
 
 const rtSegs = (rt: { plain_text: string; annotations: { bold: boolean } }[]): Seg[] => rt.map((r) => ({ text: r.plain_text, bold: r.annotations.bold }));
 const segsOf = (b: object): Seg[] => {
@@ -1626,15 +1626,24 @@ async function noteBlocks(id: string): Promise<NoteBlock[]> {
   let inGrammar = false;
   const top = (await allChildren(id)).map((b) => {
     if (b.type === "heading_1" || b.type === "heading_2") inGrammar = segsOf(b).some((x) => x.text.includes("文法"));
-    return { b, expand: inGrammar };
+    // 「文法」那一節，和最上面的「🎯 今日重點」「⚠️ 今日要注意」callout 要讀子區塊
+    return { b, expand: inGrammar || b.type === "callout" };
   });
   return Promise.all(top.map(({ b, expand }) => (expand ? noteTree(b) : { type: b.type, segs: segsOf(b) })));
 }
 
 // 筆記改了（頁面最後編輯時間變了）就重讀；沒改就用快取
-const cachedNoteGrammar = unstable_cache(async (id: string, edited: string) => (edited ? parseNoteGrammar(await noteBlocks(id)) : []), ["class-note-grammar-v2"], {
-  revalidate: 86400,
-});
+const cachedNoteGrammar = unstable_cache(
+  async (id: string, edited: string): Promise<{ grammar: GrammarPoint[]; callouts: NoteCallout[] }> => {
+    if (!edited) return { grammar: [], callouts: [] };
+    const blocks = await noteBlocks(id);
+    return { grammar: parseNoteGrammar(blocks), callouts: noteCallouts(blocks) };
+  },
+  ["class-note-grammar-v3"],
+  {
+    revalidate: 86400,
+  },
+);
 
 /** 課堂筆記：屬性＋「## 文法（全部）」的 ①②③ */
 export async function getClassNote(id: string): Promise<ClassNoteDetail | null> {
@@ -1654,11 +1663,15 @@ export async function getClassNote(id: string): Promise<ClassNoteDetail | null> 
           mistakes: [[{ text: "×上手するために→○上手になるために", bold: true }]],
         },
       ],
+      callouts: [
+        { title: "今日重點", warn: false, lines: [[{ text: "〜ために", bold: true }, { text: "：表示目的。", bold: false }]] },
+        { title: "今日要注意", warn: true, lines: [[{ text: "名詞＋", bold: false }, { text: "の", bold: true }, { text: "＋ために", bold: false }]] },
+      ],
     };
   const page = await getPage(id).catch(() => null);
   const source = page?.parent.type === "data_source_id" ? page.parent.data_source_id.replace(/-/g, "") : "";
   if (!page || source !== DS.isiNotes.replace(/-/g, "")) return null;
-  return { ...toClassNoteLink(page), grammar: await cachedNoteGrammar(id, page.last_edited_time) };
+  return { ...toClassNoteLink(page), ...(await cachedNoteGrammar(id, page.last_edited_time)) };
 }
 
 export type TedLink = { id: string; title: string; progress: string | null };

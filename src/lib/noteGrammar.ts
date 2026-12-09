@@ -69,38 +69,55 @@ function tableExamples(t: NoteBlock): Example[] {
   return [...rows2.filter((r) => r.full), ...rows2.filter((r) => !r.full)].map(({ ja, note }) => ({ ja, note }));
 }
 
+const LIST = ["bulleted_list_item", "numbered_list_item", "paragraph"];
+
+/** 標題後面的出處括號（📕p.158［1］／📗別冊…）不顯示 */
+const cleanTitle = (t: string) =>
+  t
+    .replace(/[，,]\s*[📕📗📘][^（()）]*(?=[）)]\s*$)/u, "") // （同時進行，📕p.159）→（同時進行）
+    .replace(/[（(]\s*[📕📗📘][^（()）]*[）)]\s*$/u, "") // （📕p.158［1］／📗別冊）整個拿掉
+    .trim();
+
 export function parseNoteGrammar(blocks: NoteBlock[]): GrammarPoint[] {
   const out: GrammarPoint[] = [];
   let inGrammar = false;
   let kind: Kind | null = null;
+  const walk = (b: NoteBlock) => {
+    const text = plain(b.segs).trim();
+    const m = CIRCLED.exec(text);
+    // 「① 〜ために」可以是段落，也可以是條列（底下的子條列是句型・說明・例句…）
+    if (LIST.includes(b.type) && m) {
+      out.push({ no: m[1], title: cleanTitle(text.slice(m[0].length)), pattern: [], explain: [], examples: [], mistakes: [] });
+      kind = null;
+      for (const c of b.children ?? []) walk(c);
+      return;
+    }
+    item(b, text);
+  };
+  const item = (b: NoteBlock, text: string) => {
+    const point = out.at(-1);
+    if (!point) return;
+    if (b.type === "table") {
+      if (kind === "examples") point.examples.push(...tableExamples(b));
+      return;
+    }
+    if (!LIST.includes(b.type) || !text) return;
+    let { label, segs } = splitLabel(b.segs);
+    // 「A：」「B：」這種一個字的對話標籤是內文，不切換類型也不去掉
+    if (label !== null && label.length <= 1 && !kindOf(label)) ({ label, segs } = { label: null, segs: b.segs });
+    if (label !== null) kind = kindOf(label);
+    if (!kind) return;
+    const ls = [segs, ...lines(b.children)].filter(hasText);
+    if (kind === "examples") point.examples.push(...ls.flatMap(splitSentences).map((ja) => ({ ja, note: "" })));
+    else point[kind].push(...ls);
+  };
   for (const b of blocks) {
     const text = plain(b.segs).trim();
     if (b.type === "heading_1" || b.type === "heading_2") {
       inGrammar = text.includes("文法");
       continue;
     }
-    if (!inGrammar) continue;
-    const m = CIRCLED.exec(text);
-    if (b.type === "paragraph" && m) {
-      out.push({ no: m[1], title: text.slice(m[0].length), pattern: [], explain: [], examples: [], mistakes: [] });
-      kind = null;
-      continue;
-    }
-    const point = out.at(-1);
-    if (!point) continue;
-    if (b.type === "table") {
-      if (kind === "examples") point.examples.push(...tableExamples(b));
-      continue;
-    }
-    if (!["bulleted_list_item", "numbered_list_item", "paragraph"].includes(b.type) || !text) continue;
-    let { label, segs } = splitLabel(b.segs);
-    // 「A：」「B：」這種一個字的對話標籤是內文，不切換類型也不去掉
-    if (label !== null && label.length <= 1 && !kindOf(label)) ({ label, segs } = { label: null, segs: b.segs });
-    if (label !== null) kind = kindOf(label);
-    if (!kind) continue;
-    const ls = [segs, ...lines(b.children)].filter(hasText);
-    if (kind === "examples") point.examples.push(...ls.flatMap(splitSentences).map((ja) => ({ ja, note: "" })));
-    else point[kind].push(...ls);
+    if (inGrammar) walk(b);
   }
   for (const p of out) p.examples = p.examples.slice(0, EXAMPLES);
   return out;
@@ -113,4 +130,19 @@ export function keyPoints(lines: Seg[][]): Seg[][] {
     return bold.length ? [[{ text: bold.join("；"), bold: false }]] : [];
   });
   return out.length ? out : lines;
+}
+
+export type NoteCallout = { title: string; warn: boolean; lines: Seg[][] };
+
+/** 筆記最上面的「🎯 今日重點」「⚠️ 今日要注意」callout：標題＋底下每一行 */
+export function noteCallouts(blocks: NoteBlock[]): NoteCallout[] {
+  return blocks.flatMap((b) => {
+    if (b.type !== "callout") return [];
+    let title = plain(b.segs).trim();
+    let kids = b.children ?? [];
+    // 標題也可能寫在 callout 裡第一行
+    if (!title && kids[0]) [title, kids] = [plain(kids[0].segs).trim(), kids.slice(1)];
+    if (!/重點|要注意/.test(title)) return [];
+    return [{ title: title.replace(/（[^）]*）$/, ""), warn: title.includes("注意"), lines: lines(kids) }];
+  });
 }

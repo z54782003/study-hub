@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keyPoints, parseNoteGrammar, type NoteBlock, type Seg } from "./noteGrammar";
+import { keyPoints, noteCallouts, parseNoteGrammar, type NoteBlock, type Seg } from "./noteGrammar";
 
 const segs = (...parts: (string | [string])[]): Seg[] => parts.map((x) => (typeof x === "string" ? { text: x, bold: false } : { text: x[0], bold: true }));
 const p = (type: string, ...parts: (string | [string])[]): NoteBlock => ({ type, segs: segs(...parts) });
@@ -79,5 +79,48 @@ describe("keyPoints", () => {
   });
   it("falls back to the full text when nothing is bold", () => {
     expect(keyPoints([segs("全部普通。")]).map(text)).toEqual(["全部普通。"]);
+  });
+});
+
+describe("bulleted grammar points (2026-11 notes)", () => {
+  it("reads ① written as a bullet with 句型・說明・例句 under it, and drops the source in the title", () => {
+    const g = parseNoteGrammar([
+      p("heading_2", "文法（全部）"),
+      {
+        ...p("bulleted_list_item", ["① 〜と言っていました（📕p.158 [1]／📗別冊 p.43 [1]）"]),
+        children: [
+          p("bulleted_list_item", "句型：普通形＋と言っていました"),
+          p("bulleted_list_item", "說明：", ["轉達別人之前說過的話"], "。"),
+          p("bulleted_list_item", "例句：休むと言っていましたよ。（📕チャレンジ1）／行くと言ってましたよ。／三つ目。"),
+          p("bulleted_list_item", "🎙️老師原句：「前言ってたのを聞いて伝える」"),
+        ],
+      },
+      { ...p("bulleted_list_item", ["② 命令形"]), children: [p("bulleted_list_item", "句型：い段→え段")] },
+      p("bulleted_list_item", ["④ Vながら、〜（同時進行，📕p.159 [4]／📗別冊 p.44 [4]）"]),
+      p("heading_2", "單字・表現"),
+    ]);
+    expect(g.map((x) => [x.no, x.title])).toEqual([
+      ["①", "〜と言っていました"],
+      ["②", "命令形"],
+      ["④", "Vながら、〜（同時進行）"],
+    ]);
+    expect(g[0].pattern.map(text)).toEqual(["普通形＋と言っていました"]);
+    expect(g[0].explain.map(text)).toEqual(["轉達別人之前說過的話。"]);
+    expect(g[0].examples.map((e) => text(e.ja))).toEqual(["休むと言っていましたよ。（📕チャレンジ1）", "行くと言ってましたよ。"]);
+    expect(g[1].pattern.map(text)).toEqual(["い段→え段"]);
+  });
+
+  it("reads the 今日重點 and 今日要注意 callouts", () => {
+    const c = noteCallouts([
+      { ...p("callout", ["今日重點"]), children: [p("bulleted_list_item", ["Vながら"], "：同時做兩個動作。")] },
+      { ...p("callout", ["今日要注意（考前掃這格）"]), children: [p("bulleted_list_item", "ながら 接ます形")] },
+      { ...p("callout", ["作業"]), children: [p("bulleted_list_item", "LMS")] },
+      { ...p("callout"), children: [p("paragraph", ["今日重點"]), p("bulleted_list_item", "標題寫在第一行")] },
+    ]);
+    expect(c.map((x) => [x.title, x.warn, x.lines.map(text)])).toEqual([
+      ["今日重點", false, ["Vながら：同時做兩個動作。"]],
+      ["今日要注意", true, ["ながら 接ます形"]],
+      ["今日重點", false, ["標題寫在第一行"]],
+    ]);
   });
 });

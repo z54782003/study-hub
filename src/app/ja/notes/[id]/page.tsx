@@ -102,6 +102,18 @@ export default async function ClassNotePage({ params }: { params: Promise<{ id: 
       <h1 className="mt-0.5 mb-3 text-xl leading-snug font-bold" lang="ja">
         {note.title.replace(/^\s*\d{1,2}\/\d{1,2}（.）\s*/, "")}
       </h1>
+      {note.callouts.map((c) => (
+        <section key={c.title} className={`card mb-3 px-4 py-3 ${c.warn ? "border-due/40" : ""}`}>
+          <div className={`label ${c.warn ? "text-due" : ""}`}>{c.warn ? "⚠️ " : "🎯 "}{c.title}</div>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px] leading-relaxed" lang="ja">
+            {c.lines.map((l, i) => (
+              <li key={i}>
+                <Text segs={l} ruby />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
       {note.grammar.length === 0 ? (
         <p className="text-sm text-muted">這份筆記沒有「文法」段落的編號項目。</p>
       ) : (
