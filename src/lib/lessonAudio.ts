@@ -114,7 +114,8 @@ export function trackNumber(url: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-export type TranscriptLine = { speaker: string | null; text: string };
+/** zh＝中文翻譯（Notion 一行寫成「人名：台詞｜翻譯」） */
+export type TranscriptLine = { speaker: string | null; text: string; zh?: string };
 export type TranscriptPart = { heading: string; scenes: { title: string | null; lines: TranscriptLine[] }[] };
 export type TranscriptBlock = { type: string; text: string };
 
@@ -148,6 +149,8 @@ export function parseIndexPage(blocks: IndexBlock[]): TranscriptPart[] {
     const body = (bold && b.text.startsWith(bold) ? b.text.slice(bold.length) : b.text).replace(/^[：:]\s*/, "");
     if (mode === "listen") {
       if (bold) out.push({ type: "heading_3", text: bold.replace(/[：:]$/, "") });
+      // 整理用的註記（（頁面排版：…））不是課文
+      if (/^[（(]頁面/.test(body.trim())) continue;
       for (const line of body.split("／")) out.push({ type: "paragraph", text: line.trim() === "…" ? "⋮" : line });
     } else if (bold.startsWith("短文")) {
       const title = /「(.+?)」/.exec(bold)?.[1];
@@ -174,8 +177,12 @@ export function parseTranscript(blocks: TranscriptBlock[]): TranscriptPart[] {
       continue;
     }
     const scene = part.scenes.at(-1) ?? (part.scenes.push({ title: null, lines: [] }), part.scenes[0]);
-    const m = /^([^：:]{1,16})[：:](.+)$/s.exec(text);
-    scene.lines.push(m ? { speaker: m[1].trim(), text: m[2].trim() } : { speaker: null, text });
+    const [ja, ...rest] = text.split("｜");
+    const zh = rest.join("｜").trim() || undefined;
+    const m = /^([^：:]{1,16})[：:](.+)$/s.exec(ja.trim());
+    const line: TranscriptLine = m ? { speaker: m[1].trim(), text: m[2].trim() } : { speaker: null, text: ja.trim() === "…" ? "⋮" : ja.trim() };
+    if (zh) line.zh = zh;
+    scene.lines.push(line);
   }
   return parts;
 }

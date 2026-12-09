@@ -72,6 +72,21 @@ describe("parseIndexPage", () => {
   });
 });
 
+describe("parseTranscript 中文翻譯", () => {
+  it("「人名：台詞｜翻譯」拆出 zh；もう一度聞こう 用／分句時每句各自帶翻譯", () => {
+    const parts = parseIndexPage([
+      { type: "heading_2", text: "もう一度聞こう" },
+      { type: "paragraph", text: "玄関で：西川母：はーい。｜來了。／ワン：こんにちは。｜你好。", bold: "玄関で" },
+      { type: "paragraph", text: "（頁面排版：左欄「空港で」；此處依故事順序排列。）" },
+    ]);
+    expect(parts[0].scenes[0].lines).toEqual([
+      { speaker: "西川母", text: "はーい。", zh: "來了。" },
+      { speaker: "ワン", text: "こんにちは。", zh: "你好。" },
+    ]);
+    expect(parseTranscript([{ type: "paragraph", text: "中村：こんにちは。" }])[0].scenes[0].lines[0]).toEqual({ speaker: "中村", text: "こんにちは。" });
+  });
+});
+
 describe("parseTranscript", () => {
   it("splits sections, scenes and speaker lines", () => {
     const parts = parseTranscript([

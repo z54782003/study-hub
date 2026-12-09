@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { Icon } from "@/components/Icon";
 import { Ruby } from "@/components/Ruby";
@@ -12,7 +12,20 @@ type Scene = TranscriptPart["scenes"][number];
 /** 課文寫了「漢字（かな）」就要留讀音的行距 */
 const hasRuby = (lines: Scene["lines"]) => lines.some((l) => /[一-龯々〆ヶ][（(][ぁ-ゖァ-ヺー]+[）)]/.test(`${l.speaker ?? ""}${l.text}`));
 
-/** 一段課文：「人名　台詞」；「漢字（かな）」顯示成振假名 */
+/** 中文翻譯開關（記在這台裝置） */
+const ZhContext = createContext(false);
+const ZH_KEY = "lesson-audio-zh";
+
+const Zh = ({ text }: { text?: string }) => {
+  const show = useContext(ZhContext);
+  return show && text ? (
+    <span className="block text-[13px] leading-snug text-muted" lang="zh-Hant">
+      {text}
+    </span>
+  ) : null;
+};
+
+/** 一段課文：「人名　台詞」；「漢字（かな）」顯示成振假名；開了中文就在每句下面加翻譯 */
 function Lines({ lines }: { lines: Scene["lines"] }) {
   return (
     <div className={`text-[15px] ${hasRuby(lines) ? "space-y-0.5 leading-[2.3]" : "space-y-1.5 leading-relaxed"}`}>
@@ -24,11 +37,13 @@ function Lines({ lines }: { lines: Scene["lines"] }) {
                   </span>
                   <span>
                     <Ruby text={l.text} />
+                    <Zh text={l.zh} />
                   </span>
                 </p>
               ) : (
                 <p key={j} className={l.text === "⋮" || l.text === "＊＊＊" ? "pl-[4.2em] text-muted" : ""}>
                   <Ruby text={l.text} />
+                  <Zh text={l.zh} />
                 </p>
               ),
       )}
@@ -101,6 +116,13 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
   const [current, setCurrent] = useState<number | null>(null);
   // 一次看一段：全文／ST1 チャレンジ／ST1 やってみよう／ST2 チャレンジ／ST2 やってみよう／話読聞書
   const [tab, setTab] = useState<Tab>("full");
+  const [zh, setZh] = useState(false);
+  useEffect(() => setZh(localStorage.getItem(ZH_KEY) === "1"), []);
+  const hasZh = transcript.some((p) => p.scenes.some((s) => s.lines.some((l) => l.zh)));
+  const toggleZh = () => {
+    localStorage.setItem(ZH_KEY, zh ? "0" : "1");
+    setZh(!zh);
+  };
   const playing = tracks.find((t) => t.no === current);
   const row = (t: Row) => <TrackRow key={t.no} t={t} active={t.no === current} onPick={() => setCurrent(t.no)} />;
   const part = (name: string) => transcript.find((p) => p.heading.includes(name));
@@ -119,8 +141,20 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
   };
 
   return (
-    <>
+    <ZhContext.Provider value={zh}>
       <div className={`space-y-3 ${playing?.url ? "mb-40" : "mb-6"}`}>
+        {hasZh && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={toggleZh}
+              aria-pressed={zh}
+              className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${zh ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2"}`}
+            >
+              中文翻譯 {zh ? "開" : "關"}
+            </button>
+          </div>
+        )}
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="tablist" aria-label="段落">
           {TABS.filter((t) => tracks.some((r) => inTab(r, t.id))).map((t) => (
             <button
@@ -204,6 +238,6 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
           </div>
         </div>
       )}
-    </>
+    </ZhContext.Provider>
   );
 }
