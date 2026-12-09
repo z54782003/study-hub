@@ -66,6 +66,18 @@ function oneEdit(s: string): { kind: Edit; text: string }[] {
   return out;
 }
 
+// 同一行換一段（る→れ／ろ）：大小字、清濁音、長音、促音湊不到三個時才用（まるい、やね、かみ 這種字）
+const ROWS = ["あいうえお", "かきくけこ", "がぎぐげご", "さしすせそ", "ざじずぜぞ", "たちつてと", "だぢづでど", "なにぬねの", "はひふへほ", "ばびぶべぼ", "ぱぴぷぺぽ", "まみむめも", "やゆよ", "らりるれろ", "わを"];
+function vowelEdits(s: string): string[] {
+  const cs = [...s];
+  return cs.flatMap((orig, i) => {
+    const row = ROWS.find((r) => r.includes(toHira(orig)));
+    // 拗音前面的い段字（しゃ）換了會變成奇怪的組合，跳過
+    if (!row || (SMALL[toHira(cs[i + 1] ?? "")] && toHira(cs[i + 1]) !== "っ")) return [];
+    return [...row].filter((c) => c !== toHira(orig)).map((c) => [...cs.slice(0, i), likeOrig(orig, c), ...cs.slice(i + 1)].join(""));
+  });
+}
+
 /** 三個看起來很像、但不對的讀音：先放大小字（しゃ→しや），再輪流拿清濁音、長音、促音 */
 export function nearReadings(reading: string, seedText = reading, alsoRight: string[] = []): string[] {
   const rand = seeded(seedText);
@@ -83,6 +95,11 @@ export function nearReadings(reading: string, seedText = reading, alsoRight: str
   while (found.length < 3) {
     const before = found.length;
     take(shuffle(found.flatMap((f) => oneEdit(f).map((x) => x.text)), rand));
+    if (found.length === before) break;
+  }
+  while (found.length < 3) {
+    const before = found.length;
+    take(shuffle(vowelEdits(reading), rand));
     if (found.length === before) break;
   }
   return found;

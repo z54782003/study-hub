@@ -32,6 +32,14 @@ describe("choiceQuestion", () => {
     expect(q?.answer).toBe("公寓");
     expect(q?.options.sort()).toEqual(["公寓", "卡車", "後車廂", "電梯"].sort());
   });
+  it("short readings with few kana edits still get four options (same-row vowel swaps)", () => {
+    for (const [w, r] of [["丸い", "まるい"], ["屋根", "やね"], ["紙", "かみ"], ["蚊", "か"], ["火", "ひ"]]) {
+      const q = choiceQuestion(vocab(w, w, r, "x"), []);
+      expect(q?.options).toHaveLength(4);
+      expect(new Set(q?.options).size).toBe(4);
+      expect(q?.options).toContain(r);
+    }
+  });
   it("falls back to fill-in when there are too few other words", () => {
     expect(choiceQuestion(vocab("k", "ネギ", "ねぎ", "蔥"), [])).toBeNull();
   });
