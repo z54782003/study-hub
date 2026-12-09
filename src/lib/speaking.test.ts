@@ -58,6 +58,12 @@ describe("answerSegments", () => {
     expect(answerSegments("海（へ）行かない？")[1]).toEqual({ text: "（へ）", optional: true });
     expect(answerSegments("荷（に）が重い")).toEqual([{ text: "荷（に）が重い", optional: false }]);
   });
+  it("keeps a reading that sounds like a particle when okurigana follows", () => {
+    for (const t of ["コーヒーが出（で）ません。", "スプーンを取（と）ってください。", "バスに乗（の）って", "人が減（へ）ってきました", "ここに貼（は）ってください", "ごみはうちへ持（も）って帰る"])
+      expect(answerSegments(t), t).toEqual([{ text: t, optional: false }]);
+    expect(answerSegments("何かいい方法（を）知らない？")[1]).toEqual({ text: "（を）", optional: true });
+    expect(answerSpeech("コーヒーが出（で）ません。")).toContain("出");
+  });
   it("handles readings inside an optional part", () => {
     expect(answerSegments("（私（わたし）は）学生（がくせい）です。")).toEqual([
       { text: "（私（わたし）は）", optional: true },
