@@ -438,10 +438,16 @@ const toVocab = (p: Page): VocabItem => {
   status: select(p, "熟悉度"),
   right: num(p, "答對次數"),
   wrong: num(p, "答錯次數"),
+  lastTested: date(p, "上次測驗"),
   };
 };
 
 const VOCAB_RANK: Record<string, number> = { 忘記: 0, 學習中: 1, 未學: 2, 熟悉: 3, 精通: 4 };
+/** 出題順序：今天還沒考過的先（同一天第二回合不要跟第一回合差不多，2026-12-10 使用者要求），再照熟悉度 忘記→學習中→未學→熟悉→精通，同一級隨機（呼叫前先 shuffle） */
+const practiceOrder =
+  (day: string) =>
+  (a: { status: string | null; last?: string | null }, b: { status: string | null; last?: string | null }) =>
+    Number(a.last === day) - Number(b.last === day) || (VOCAB_RANK[a.status ?? "未學"] ?? 2) - (VOCAB_RANK[b.status ?? "未學"] ?? 2);
 
 const ENGLISH_NOT_MASTERED = {
   and: [{ property: "語言", select: { equals: "🇬🇧 英文" } }, { property: "熟悉度", status: { does_not_equal: "精通" } }],
@@ -449,10 +455,10 @@ const ENGLISH_NOT_MASTERED = {
 
 /** 沒指定課本的日文或英文：先只讀「熟悉度」拿全部候選（不截斷、很輕），照規則排好再只讀被選中的頁 */
 async function pickVocab(and: object[], s: Extract<ReviewSource, { src: "vocab" }>): Promise<VocabItem[]> {
-  const light = await queryAll(DS.vocab, { and } as never, undefined, 5000, ["熟悉度"]);
-  // 忘記 → 學習中 → 未學 → 熟悉 → 精通，同一級隨機
-  const ids = shuffle(light)
-    .sort((a, b) => (VOCAB_RANK[select(a, "熟悉度") ?? "未學"] ?? 2) - (VOCAB_RANK[select(b, "熟悉度") ?? "未學"] ?? 2))
+  const light = await queryAll(DS.vocab, { and } as never, undefined, 5000, ["熟悉度", "上次測驗"]);
+  const order = practiceOrder(today());
+  const ids = shuffle(light.map((p) => ({ id: p.id, status: select(p, "熟悉度"), last: date(p, "上次測驗") })))
+    .sort(order)
     .map((p) => p.id);
   const out: VocabItem[] = [];
   // 聽寫會再濾掉沒音檔的字，所以一批多讀一些、不夠再讀下一批
@@ -502,9 +508,9 @@ async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<Vo
   // 聽寫只出有發音檔的字（單字音檔，或能挖空的例句音檔）；沒產生音檔的字等 gen-audio 補上
   if (s.qmode === "listen") items = items.filter((i) => i.audio || blankExample(i));
   if (s.qmode === "choice") items = choiceOnly(items);
-  // 忘記 → 學習中 → 未學 → 熟悉 → 精通，同一級隨機
+  const order = practiceOrder(today());
   const picked = shuffle(items)
-    .sort((a, b) => (VOCAB_RANK[a.status ?? "未學"] ?? 2) - (VOCAB_RANK[b.status ?? "未學"] ?? 2))
+    .sort((a, b) => order({ status: a.status, last: a.lastTested }, { status: b.status, last: b.lastTested }))
     .slice(0, s.count);
   // 假名詞考中文意思，干擾選項來自這一回合的其他字：題數很少時可能湊不到，再篩一次
   return s.qmode === "choice" ? choiceOnly(picked) : picked;
@@ -557,6 +563,7 @@ const toKanji = (p: Page): KanjiItem => {
     confusable: text(p, "易混淆"),
     chapter: select(p, "章"),
     status: select(p, "熟悉度"),
+    lastReviewed: date(p, "上次複習"),
   };
 };
 
@@ -627,8 +634,9 @@ export async function kanjiChapterCounts(): Promise<Record<string, number>> {
 
 async function kanjiQuiz(s: Extract<ReviewSource, { src: "kanji" }>): Promise<KanjiItem[]> {
   const all = await getKanji(s.chapters);
+  const order = practiceOrder(today());
   return shuffle(all)
-    .sort((a, b) => (VOCAB_RANK[a.status ?? "未學"] ?? 2) - (VOCAB_RANK[b.status ?? "未學"] ?? 2))
+    .sort((a, b) => order({ status: a.status, last: a.lastReviewed }, { status: b.status, last: b.lastReviewed }))
     .slice(0, s.count);
 }
 

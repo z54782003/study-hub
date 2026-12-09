@@ -87,6 +87,8 @@ export type VocabItem = {
   status: string | null;
   right: number;
   wrong: number;
+  /** 上次測驗（YYYY-MM-DD）：同一天再練同一範圍時，今天還沒考的先出 */
+  lastTested?: string | null;
 };
 
 /** 動詞の形：conj＝寫出某一形，group＝判斷是 G1／G2／G3 */
@@ -114,6 +116,8 @@ export type KanjiItem = {
   hint: string;
   confusable: string;
   chapter: string | null;
+  /** 上次複習（YYYY-MM-DD）：同一天再練時，今天還沒練的先出 */
+  lastReviewed?: string | null;
   status: string | null;
 };
 
