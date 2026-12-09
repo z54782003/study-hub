@@ -446,23 +446,9 @@ const ENGLISH_NOT_MASTERED = {
   and: [{ property: "語言", select: { equals: "🇬🇧 英文" } }, { property: "熟悉度", status: { does_not_equal: "精通" } }],
 };
 
-/** 全部課或英文：先只讀「熟悉度」拿全部候選（不截斷、很輕），照規則排好再只讀被選中的頁 */
+/** 沒指定課本的日文或英文：先只讀「熟悉度」拿全部候選（不截斷、很輕），照規則排好再只讀被選中的頁 */
 async function pickVocab(and: object[], s: Extract<ReviewSource, { src: "vocab" }>): Promise<VocabItem[]> {
-  let light = await queryAll(DS.vocab, { and } as never, undefined, 5000, s.lang === "ja" && s.level ? ["熟悉度", "單字", "課次"] : ["熟悉度"]);
-  // 日文指定課本：每課只留課本單字表上的字（老師補充的不考）
-  if (s.lang === "ja" && s.level) {
-    const level = s.level;
-    const byLesson = new Map<number, typeof light>();
-    for (const p of light) {
-      const n = Number(/L(\d+)$/.exec(select(p, "課次") ?? "")?.[1]);
-      byLesson.set(n, [...(byLesson.get(n) ?? []), p]);
-    }
-    const kept = await mapLimit([...byLesson], 3, async ([n, pages]) => {
-      const sections = await cachedLessonSections(level, n).catch(() => [] as IndexSection[]);
-      return textbookOnly(pages.map((p) => ({ p, word: text(p, "單字") })), sections).map((x) => x.p);
-    });
-    light = kept.flat();
-  }
+  const light = await queryAll(DS.vocab, { and } as never, undefined, 5000, ["熟悉度"]);
   // 忘記 → 學習中 → 未學 → 熟悉 → 精通，同一級隨機
   const ids = shuffle(light)
     .sort((a, b) => (VOCAB_RANK[select(a, "熟悉度") ?? "未學"] ?? 2) - (VOCAB_RANK[select(b, "熟悉度") ?? "未學"] ?? 2))
@@ -480,15 +466,12 @@ async function pickVocab(and: object[], s: Extract<ReviewSource, { src: "vocab" 
 
 async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<VocabItem[]> {
   const and: object[] = [{ property: "語言", select: { equals: s.lang === "en" ? "🇬🇧 英文" : "🇯🇵 日文" } }];
-  if (s.lang === "ja" && s.level) {
-    const lessons = s.lessons.length ? s.lessons : Array.from({ length: 15 }, (_, i) => i + 1);
-    and.push({ or: lessons.map((n) => ({ property: "課次", select: { equals: `${s.level} L${n}` } })) });
-  }
   if (s.lang === "en") and.push(...englishFilter(s.cefr, s.topic), { property: "熟悉度", status: { does_not_equal: "精通" } });
-  // 指定一到三課：用單字頁同一份快取（看完單字按「練習這課」不用再等 Notion）；全部課或英文照舊即時查
-  const fromLessons = s.lang === "ja" && s.level && s.lessons.length >= 1 && s.lessons.length <= 3;
-  if (!fromLessons) return pickVocab(and, s);
-  let items = (await Promise.all(s.lessons.map((n) => lessonVocab(s.level!, n)))).flat();
+  // 指定課本：用單字頁同一份一課一包的快取（答題後 revalidateTag("vocab") 會清掉，熟悉度不會舊）。
+  // 以前超過 3 課改成即時查、再一頁一頁讀，加上每課讀課本單字表，請求太多被 Notion 限流，60 秒逾時（2026-12-10）。
+  if (!(s.lang === "ja" && s.level)) return pickVocab(and, s);
+  const lessons = s.lessons.length ? s.lessons : Array.from({ length: 15 }, (_, i) => i + 1);
+  let items = (await mapLimit(lessons, 3, (n) => lessonVocab(s.level!, n))).flat();
   // 只練課本的某一小節（ST1／ST2／補…）
   if (s.section && s.level && s.lessons.length === 1) {
     const groups = groupBySection(items, await cachedLessonSections(s.level, s.lessons[0]).catch(() => [] as IndexSection[]));
@@ -496,12 +479,10 @@ async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<Vo
   }
   // 只考課本單字表上的字（含「補」小節），老師補充的不考
   items = (
-    await Promise.all(
-      s.lessons.map(async (n) =>
-        textbookOnly(
-          items.filter((i) => i.lesson === `${s.level} L${n}`),
-          await cachedLessonSections(s.level!, n).catch(() => [] as IndexSection[]),
-        ),
+    await mapLimit(lessons, 3, async (n) =>
+      textbookOnly(
+        items.filter((i) => i.lesson === `${s.level} L${n}`),
+        await cachedLessonSections(s.level!, n).catch(() => [] as IndexSection[]),
       ),
     )
   ).flat();
@@ -821,11 +802,17 @@ export async function englishLevelCounts(): Promise<Record<string, number>> {
 
 /** 日文分頁：某一課的單字（依加入順序＝課本順序） */
 // 課本索引頁（初中級：「初中級課本索引｜L〇 …」；初級：「課本索引｜L〇 …」），在兩個課程頁的 toggle 裡
-const cachedLessonIndexPages = unstable_cache(
+const cachedLessonIndexPagesRaw = unstable_cache(
   async () => textbookIndexPages((t) => /課本索引｜L\d/.test(t)),
   ["lesson-index-pages-v2"],
   { revalidate: 86400 },
 );
+// 好幾課同時要（練習多課）時只掃一次課程頁；快取沒命中時 unstable_cache 不會合併同時的請求
+let indexPagesInFlight: ReturnType<typeof cachedLessonIndexPagesRaw> | null = null;
+const cachedLessonIndexPages = () =>
+  (indexPagesInFlight ??= cachedLessonIndexPagesRaw().finally(() => {
+    indexPagesInFlight = null;
+  }));
 
 /** 課本索引「📒 單字表」：每個 ### 小節底下表格的「單字」欄，依序 */
 const cachedLessonSections = unstable_cache(
