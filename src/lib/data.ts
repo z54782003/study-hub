@@ -1937,11 +1937,12 @@ const boldPrefix = (b: object): string => {
   return out.join("");
 };
 
+// 依頁面 last_edited_time 快取：Notion 改了課文（補振假名、換スクリプト）下次打開就更新
 const cachedTranscript = unstable_cache(
-  async (pageId: string): Promise<TranscriptPart[]> =>
+  async (pageId: string, _edited: string): Promise<TranscriptPart[]> =>
     parseIndexPage((await allChildren(pageId)).map((b): IndexBlock => ({ type: b.type, text: richText(b), bold: boldPrefix(b) }))),
   ["lesson-transcript-index"],
-  { revalidate: 3600 },
+  { revalidate: 86400 },
 );
 
 export type LessonAudio = { n: number; title: string; tracks: (AudioRow & { url: string | null })[]; transcript: TranscriptPart[] };
@@ -1973,7 +1974,11 @@ export async function getLessonAudio(n: number): Promise<LessonAudio> {
     n,
     title: page?.title.match(new RegExp(`｜L${n}\\s+([^（(]+)`))?.[1].trim() || lessonTitle(n),
     tracks: lessonRows(n, Object.keys(urls)).map((t) => ({ ...t, url: t.key ? `/api/lesson-audio/${t.key}` : null })),
-    transcript: page ? await cachedTranscript(page.id).catch(() => []) : [],
+    transcript: page
+      ? await getPage(page.id)
+          .then((p) => cachedTranscript(page.id, p.last_edited_time))
+          .catch(() => [])
+      : [],
   };
 }
 
