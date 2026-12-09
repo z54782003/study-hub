@@ -990,14 +990,14 @@ function VocabDetail({ item }: { item: VocabItem }) {
         <p className="text-xl font-semibold">{item.meaning || "（中文翻譯還沒補）"}</p>
         <p className="text-sm text-muted">{[item.pos, item.lesson, item.status].filter(Boolean).join("・")}</p>
         {masu && (
-          <p className="text-sm text-muted" lang={lang}>
+          <p className="mt-1 text-sm leading-loose text-muted" lang={lang}>
             ます形 <Ruby text={masuRuby(masu, item.word, item.reading)} />
           </p>
         )}
       </div>
       {usage.length > 0 && (
-        <div className="space-y-1 rounded-xl bg-bg p-3 text-sm">
-          <div className="text-xs text-muted">搭配與用法</div>
+        <div className="space-y-1 rounded-xl bg-bg p-3 text-sm leading-loose">
+          <div className="text-xs leading-normal text-muted">搭配與用法</div>
           {usage.map((u, k) =>
             u.note ? (
               <p key={k} className="text-ink-2">
