@@ -1961,7 +1961,7 @@ export async function getLessonAudio(n: number): Promise<LessonAudio> {
         { type: "paragraph", text: "（本機預覽用的假短文）" },
         { type: "heading_2", text: "チャレンジ" },
         { type: "heading_3", text: "ST1 1" },
-        { type: "paragraph", text: "Ａ：（場面 1 的假台詞）" },
+        { type: "paragraph", text: "中村（なかむら）：日本（にほん）で何（なに）をなさっているんですか。" },
         { type: "paragraph", text: "Ｂ：はい。" },
       ]),
     };

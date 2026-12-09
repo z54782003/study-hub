@@ -2,25 +2,33 @@
 import { useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { Icon } from "@/components/Icon";
+import { Ruby } from "@/components/Ruby";
 import type { AudioRow, Track, TranscriptPart } from "@/lib/lessonAudio";
 
 type Row = AudioRow & { url: string | null };
 
 type Scene = TranscriptPart["scenes"][number];
 
-/** 一段課文：「人名　台詞」 */
+/** 課文寫了「漢字（かな）」就要留讀音的行距 */
+const hasRuby = (lines: Scene["lines"]) => lines.some((l) => /[一-龯々〆ヶ][（(][ぁ-ゖァ-ヺー]+[）)]/.test(`${l.speaker ?? ""}${l.text}`));
+
+/** 一段課文：「人名　台詞」；「漢字（かな）」顯示成振假名 */
 function Lines({ lines }: { lines: Scene["lines"] }) {
   return (
-    <div className="space-y-1.5 text-[15px] leading-relaxed">
+    <div className={`text-[15px] ${hasRuby(lines) ? "space-y-0.5 leading-[2.3]" : "space-y-1.5 leading-relaxed"}`}>
       {lines.map((l, j) =>
               l.speaker ? (
                 <p key={j} className="grid grid-cols-[auto_1fr] gap-x-2">
-                  <span className="min-w-[3.5em] text-[13px] font-bold text-accent">{l.speaker}</span>
-                  <span>{l.text}</span>
+                  <span className="min-w-[3.5em] text-[13px] font-bold text-accent">
+                    <Ruby text={l.speaker} />
+                  </span>
+                  <span>
+                    <Ruby text={l.text} />
+                  </span>
                 </p>
               ) : (
                 <p key={j} className={l.text === "⋮" || l.text === "＊＊＊" ? "pl-[4.2em] text-muted" : ""}>
-                  {l.text}
+                  <Ruby text={l.text} />
                 </p>
               ),
       )}
@@ -112,7 +120,7 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
 
   return (
     <>
-      <div className="mb-24 space-y-3">
+      <div className={`space-y-3 ${playing?.url ? "mb-40" : "mb-6"}`}>
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="tablist" aria-label="段落">
           {TABS.filter((t) => tracks.some((r) => inTab(r, t.id))).map((t) => (
             <button
@@ -182,15 +190,17 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
       </div>
 
       {playing?.url && (
-        <div className="fixed inset-x-0 bottom-[calc(49px+env(safe-area-inset-bottom))] z-20 border-t border-line bg-card px-4 py-2">
-          <div className="mx-auto flex max-w-xl items-center gap-2 md:max-w-[760px]">
-            <span className="max-w-24 shrink-0 truncate text-xs font-bold text-muted" lang="ja">
-              {playing.st ? `ST${playing.st} ` : ""}
-              {playing.label.replace("（全文）", "")}
-            </span>
-            <div className="min-w-0 flex-1">
-              <AudioPlayer key={playing.url} src={playing.url} compact autoPlay label={playing.label} />
-            </div>
+        <div className="fixed inset-x-0 bottom-[calc(49px+env(safe-area-inset-bottom))] z-20 border-t border-line bg-card px-4 pt-2 pb-1">
+          <div className="mx-auto max-w-xl md:max-w-[760px]">
+            <AudioPlayer
+              key={playing.url}
+              src={playing.url}
+              bar
+              autoPlay
+              label={playing.label}
+              title={`${playing.st ? `ST${playing.st}　` : ""}${playing.label.replace("（全文）", "")}`}
+              onClose={() => setCurrent(null)}
+            />
           </div>
         </div>
       )}

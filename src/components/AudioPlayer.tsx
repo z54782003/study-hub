@@ -7,8 +7,40 @@ const RATES = [0.75, 0.9, 1, 1.25] as const;
 
 const mmss = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "–:––");
 
-/** 朗讀音檔：播放鍵＋進度條＋速度切換；compact＝一列（速度改成點一下換） */
-export function AudioPlayer({ src, compact, label, autoPlay }: { src: string; compact?: boolean; label?: string; autoPlay?: boolean }) {
+/** 往前／往後 N 秒的圓箭頭圖示 */
+function SkipIcon({ back }: { back?: boolean }) {
+  return (
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <g transform={back ? undefined : "matrix(-1 0 0 1 24 0)"}>
+        <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" />
+        <path d="M6.5 2.8v4.2h4.2" />
+      </g>
+      <text x="12" y="15.3" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="currentColor" stroke="none">
+        10
+      </text>
+    </svg>
+  );
+}
+
+/** 朗讀音檔：播放鍵＋進度條＋速度切換；compact＝一列（速度改成點一下換）；
+ *  bar＝底部播放列（標題＋時間／進度條／速度・⟲10・播放・10⟳・關閉） */
+export function AudioPlayer({
+  src,
+  compact,
+  bar,
+  label,
+  title,
+  autoPlay,
+  onClose,
+}: {
+  src: string;
+  compact?: boolean;
+  bar?: boolean;
+  label?: string;
+  title?: string;
+  autoPlay?: boolean;
+  onClose?: () => void;
+}) {
   const ref = useRef<HTMLAudioElement>(null);
   const [rate, setRate] = useState<number>(1);
   const [playing, setPlaying] = useState(false);
@@ -26,22 +58,100 @@ export function AudioPlayer({ src, compact, label, autoPlay }: { src: string; co
     if (a.paused) void a.play();
     else a.pause();
   };
+  const skip = (d: number) => {
+    const a = ref.current;
+    if (!a) return;
+    const t = Math.max(0, Math.min(Number.isFinite(a.duration) ? a.duration : Infinity, a.currentTime + d));
+    a.currentTime = t;
+    setTime(t);
+  };
+  const nextRate = () => pick(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length]);
+  const playIcon = playing ? (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <rect x="6" y="5" width="4" height="14" rx="1" />
+      <rect x="14" y="5" width="4" height="14" rx="1" />
+    </svg>
+  ) : (
+    <Icon name="play" size={20} stroke={0} className="fill-current" />
+  );
+  const audio = (
+    <audio
+      ref={ref}
+      src={src}
+      preload="metadata"
+      autoPlay={autoPlay}
+      onPlay={(e) => {
+        e.currentTarget.playbackRate = rate;
+        setPlaying(true);
+        announcePlay(id);
+      }}
+      onPause={() => setPlaying(false)}
+      onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+      onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+    />
+  );
+  const seek = (
+    <input
+      type="range"
+      aria-label="音檔進度"
+      min={0}
+      max={Number.isFinite(duration) ? duration : 0}
+      step={0.1}
+      value={time}
+      onChange={(e) => {
+        const t = Number(e.target.value);
+        setTime(t);
+        if (ref.current) ref.current.currentTime = t;
+      }}
+      className="h-4 min-w-0 flex-1 accent-[var(--accent)]"
+    />
+  );
+  if (bar)
+    return (
+      <div aria-label={label}>
+        {audio}
+        <div className="flex items-baseline gap-3">
+          <span className="min-w-0 flex-1 truncate text-[13px] font-bold text-ink-2" lang="ja">
+            {title}
+          </span>
+          <span className="shrink-0 text-xs text-muted tabular-nums">
+            {mmss(time)} / {mmss(duration)}
+          </span>
+        </div>
+        <div className="flex">{seek}</div>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+          <button
+            type="button"
+            onClick={nextRate}
+            aria-label={`播放速度 ${rate}×，點一下換`}
+            className={`grid h-11 min-w-12 place-items-center justify-self-start rounded-full px-2 text-[13px] font-bold tabular-nums ${rate !== 1 ? "bg-accent-soft text-accent" : "text-ink-2"}`}
+          >
+            {rate}×
+          </button>
+          <div className="flex items-center gap-4">
+            <button type="button" onClick={() => skip(-10)} aria-label="往前 10 秒" className="grid size-11 place-items-center rounded-full text-ink-2">
+              <SkipIcon back />
+            </button>
+            <button type="button" onClick={toggle} aria-label={playing ? "暫停" : "播放音檔"} className="grid size-12 place-items-center rounded-full bg-accent text-on-accent">
+              {playIcon}
+            </button>
+            <button type="button" onClick={() => skip(10)} aria-label="往後 10 秒" className="grid size-11 place-items-center rounded-full text-ink-2">
+              <SkipIcon />
+            </button>
+          </div>
+          {onClose ? (
+            <button type="button" onClick={onClose} aria-label="關閉播放列" className="grid size-11 place-items-center justify-self-end rounded-full text-xl text-muted">
+              ×
+            </button>
+          ) : (
+            <span />
+          )}
+        </div>
+      </div>
+    );
   return (
     <div className="space-y-2" aria-label={label}>
-      <audio
-        ref={ref}
-        src={src}
-        preload="metadata"
-        autoPlay={autoPlay}
-        onPlay={(e) => {
-          e.currentTarget.playbackRate = rate;
-          setPlaying(true);
-          announcePlay(id);
-        }}
-        onPause={() => setPlaying(false)}
-        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-      />
+      {audio}
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -49,36 +159,16 @@ export function AudioPlayer({ src, compact, label, autoPlay }: { src: string; co
           aria-label={playing ? "暫停" : "播放音檔"}
           className="grid size-11 shrink-0 place-items-center rounded-full bg-accent text-on-accent"
         >
-          {playing ? (
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-              <rect x="6" y="5" width="4" height="14" rx="1" />
-              <rect x="14" y="5" width="4" height="14" rx="1" />
-            </svg>
-          ) : (
-            <Icon name="play" size={20} stroke={0} className="fill-current" />
-          )}
+          {playIcon}
         </button>
-        <input
-          type="range"
-          aria-label="音檔進度"
-          min={0}
-          max={Number.isFinite(duration) ? duration : 0}
-          step={0.1}
-          value={time}
-          onChange={(e) => {
-            const t = Number(e.target.value);
-            setTime(t);
-            if (ref.current) ref.current.currentTime = t;
-          }}
-          className="h-4 min-w-0 flex-1 accent-[var(--accent)]"
-        />
+        {seek}
         <span className="shrink-0 text-xs text-muted tabular-nums">
           {compact ? mmss(time) : `${mmss(time)} / ${mmss(duration)}`}
         </span>
         {compact && (
           <button
             type="button"
-            onClick={() => pick(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}
+            onClick={nextRate}
             aria-label={`播放速度 ${rate}×，點一下換`}
             className={`grid h-11 min-w-12 shrink-0 place-items-center rounded-full text-[13px] font-bold tabular-nums ${rate !== 1 ? "bg-accent-soft text-accent" : "text-ink-2"}`}
           >
