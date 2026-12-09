@@ -98,7 +98,7 @@
 
 ## 日文發音音檔（VOICEVOX 預先產生）
 - 單字庫「發音檔」欄（檔案）：`w-／e1-／e2-{內容雜湊8}-{設定雜湊6}.mp3`（`src/lib/jaAudioFiles.ts`）。App 只用內容雜湊和目前 Notion 文字對得上的（改過單字、讀音、聲調、例句就自動退回瀏覽器發音）；網址一小時失效，`Speak` 過期就走 `/api/vocab-audio/[id]/[kind]` 轉址。
-- 產生：`npm run gen-audio`（`scripts/gen-audio.ts`，只在使用者的 Mac 跑，要 VOICEVOX App 和 ffmpeg；雲端環境沒有引擎）。`--voice-test` 三個角色試聽；`--lesson "初中級 L1" --speaker 名字`；`--all` 可中斷接續（Notion 上已有、沒變的不重傳）；`--dry-run` 只比對；`--page <id,…> --force` 只重產指定的頁（比對規則改了、只有少數已上傳的檔會變時用，不必把 `JA_AUDIO_RULES` 加一全部重產）。輸出在 `audio-out/`（不進 git）：report／keep-one CSV、`files/<課次>/` 可直接聽。
+- 產生：`npm run gen-audio`（`scripts/gen-audio.ts`，只在使用者的 Mac 跑，要 VOICEVOX App 和 ffmpeg；雲端環境沒有引擎）。**改了單字、讀音、聲調、例句之後，Claude 自己跑**（2026-12-09 使用者說「這種你都自己跑」）：用 `request_computer_folder` 連使用者的 MacBook-Air「study-hub」資料夾（`~/dev/study-hub`，有 `.env.local` 的 Notion 金鑰），先 `git pull --ff-only`、確認 VOICEVOX 開著（`curl 127.0.0.1:50021/version`），再跑那一課的 `--lesson`（只有幾頁就 `--page <id> --force`）。`--voice-test` 三個角色試聽；`--lesson "初中級 L1" --speaker 名字`；`--all` 可中斷接續（Notion 上已有、沒變的不重傳）；`--dry-run` 只比對；`--page <id,…> --force` 只重產指定的頁（比對規則改了、只有少數已上傳的檔會變時用，不必把 `JA_AUDIO_RULES` 加一全部重產）。輸出在 `audio-out/`（不進 git）：report／keep-one CSV、`files/<課次>/` 可直接聽。
 - 比對邏輯在 `src/lib/jaAudio.ts`：單字比「音標/假名」「聲調」（0＝平板＝VOICEVOX 的拍數），不一致改用假名＋聲調（AquesTalk 風記法）；多讀音用第一個、標需抽查；帶「〜」跳過。例句依「漢字（かな）」＋讀音表逐拍對齊，對不上的詞改送讀音（片假名；還是對不上就再試平假名 `hiraganaRetry`，比較對才採用——一長串片假名引擎會斷錯詞）。數字可以一拍都不對到（讀音寫在後面的振假名裡：10日（とおか）、2人（ふたり）），不然會誤判 月 而送「4ガツ」唸成ヨンガツ。不是接在漢字後面的括號（舞台指示）整段拿掉，括號裡可以再有「漢字（かな）」。讀音表 `FIXED_READINGS`＝原 SPECIAL＋WORD_KANA（測試確保涵蓋），SAY_AS 照用；KEEP_ONE 不轉，報告另列。
 - 音高塑形（`shapePitch`）：VOICEVOX 的重音起伏很弱（平板詞詞尾往下滑約 5 個半音、雨① 反而上升），有填「聲調」的單字合成前照東京式重音把每拍設成高／低（第一拍低 0.5、核後低 0.3，log F0；2026-12-02 從 0.2 改 0.5：引擎會把第一拍往第二拍滑上去，ご存じ② 聽起來像高低低，使用者比較三個版本選 0.5，`PITCH_SHAPE`＝2；聲調①不受影響，gen-audio 讓它沿用第 1 版的檔），無聲的拍不動；報告「每拍高低」欄。檔名的設定雜湊只有這些單字帶 `PITCH_SHAPE`，改塑形規則就把它加一，只重產有聲調的單字。例句不塑形。
 - Credit：只在日文首頁（`/ja`）底部標一次「VOICEVOX:春日部つむぎ」（`VOICE_CREDIT`／`VoiceCredit`，在 `src/components/Speak.tsx`）。角色規約要求標示，但位置可自選（「任意の場所」），所以不必每張卡片都放。`gen-audio` 換 `--speaker` 要一起改這個常數。
@@ -132,4 +132,4 @@
 - 進度（`ReviewSession`）：每答一題存在 localStorage（key＝條件 query），24 小時內重新整理或重開會接著做；右上「重新出題」清掉重來。不顯示「上次寫錯」。
 
 ## 待辦
-- 2026-12-09 補了 L11 聲調：禁止形⓪（同命令形）、場面⓪、セリフ⓪、観客席④（〜席 的複合詞重音在前一個詞的最後一拍；辭典也有③）。目が回る 是兩個重音句（め①が・まわる⓪），聲調欄只能填一個數字，空著、寫在備註。這 4 個字的發音檔要在 Mac 跑 `npm run gen-audio -- --lesson "初中級 L11"` 重產，重產前 App 用瀏覽器發音。
+- （目前沒有）
