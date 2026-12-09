@@ -5,6 +5,7 @@ import { isFullBlock } from "@notionhq/client";
 import { DS, EXAMS, GRAMMAR_ORDER, LESSON_AUDIO_PAGE, TEXTBOOK_INDEX_PARENTS, N3_BATCH_SIZE, N3_DUE_LIMIT, QUIZ_DAILY_LIMIT, TZ, W3_PARENT_PAGE } from "./config";
 import { addDays, diffDays, formatJP, isWeekend, todayISO } from "./dates";
 import { gradeWithAi } from "./ai";
+import { choiceQuestion } from "./choices";
 import { groupBySection, sectionTitle, textbookOnly, type IndexSection } from "./lessonOrder";
 import { parseDetail, type N3Detail } from "./n3Detail";
 import { autoGrade, gradeChoice, parseChoices } from "./grading";
@@ -460,8 +461,20 @@ async function pickVocab(and: object[], s: Extract<ReviewSource, { src: "vocab" 
     let items = (await mapLimit(ids.slice(i, i + batch), 3, (id) => getPage(id))).map(toVocab);
     if (s.qmode === "listen") items = items.filter((it) => it.audio || blankExample(it));
     out.push(...items);
+    if (s.qmode === "choice") out.splice(0, out.length, ...choiceOnly(out));
   }
   return out.slice(0, s.count);
+}
+
+/** 選擇題回合只出做得出四個選項的字（做不出來的以前會變填空，2026-12-10 使用者：選了選擇題就不要出填空） */
+function choiceOnly(items: VocabItem[]): VocabItem[] {
+  // 假名詞的干擾選項來自同一回合其他字的意思：拿掉字之後再檢查一次，直到都做得出來
+  let out = items;
+  for (;;) {
+    const next = out.filter((i) => choiceQuestion(i, out));
+    if (next.length === out.length) return out;
+    out = next;
+  }
 }
 
 async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<VocabItem[]> {
@@ -488,10 +501,13 @@ async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<Vo
   ).flat();
   // 聽寫只出有發音檔的字（單字音檔，或能挖空的例句音檔）；沒產生音檔的字等 gen-audio 補上
   if (s.qmode === "listen") items = items.filter((i) => i.audio || blankExample(i));
+  if (s.qmode === "choice") items = choiceOnly(items);
   // 忘記 → 學習中 → 未學 → 熟悉 → 精通，同一級隨機
-  return shuffle(items)
+  const picked = shuffle(items)
     .sort((a, b) => (VOCAB_RANK[a.status ?? "未學"] ?? 2) - (VOCAB_RANK[b.status ?? "未學"] ?? 2))
     .slice(0, s.count);
+  // 假名詞考中文意思，干擾選項來自這一回合的其他字：題數很少時可能湊不到，再篩一次
+  return s.qmode === "choice" ? choiceOnly(picked) : picked;
 }
 
 /** /api/review：依出題來源取題 */
