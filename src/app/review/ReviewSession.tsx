@@ -5,7 +5,7 @@ import { blankAnswers, gradeChoice, parseChoices } from "@/lib/grading";
 import { sourceLabel, sourceQuery } from "@/lib/reviewSource";
 import { playVoice, preloadAudio, Speak, vocabAudioRefs } from "@/components/Speak";
 import { checkListen, listenQuestion } from "@/lib/listen";
-import { ExplanationText, Ruby } from "@/components/Ruby";
+import { ExplanationText, Ruby, WordRuby } from "@/components/Ruby";
 import { hasReadings, normalizeReadings } from "@/lib/furigana";
 import { UsageNote } from "@/components/UsageNote";
 import { masuRuby, parseUsage, splitMasu } from "@/lib/usage";
@@ -246,20 +246,33 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
                   <span className="mr-2 text-xs text-muted">{KIND_LABEL[item.kind]}</span>
                   {item.kind === "quiz" && (
                     <>
-                      <span lang="ja">{item.prompt}</span>
+                      <span className={hasReadings(item.prompt) ? "leading-[2.2]" : ""} lang="ja"><Ruby text={item.prompt} /></span>
                       {answer && <span className="block text-bad" lang="ja">✗ {answer}</span>}
                       <span className={`block text-ok ${hasReadings(normalizeReadings(item.answer)) ? "pt-1 leading-[2.2]" : ""}`} lang="ja">✓ <Ruby text={normalizeReadings(item.answer)} /></span>
                     </>
                   )}
-                  {item.kind === "n3" && `${item.word}（${item.reading}）${item.meaning}`}
+                  {item.kind === "n3" && (
+                    <span className="leading-[2.2]">
+                      <span lang="ja"><WordRuby word={item.word} reading={item.reading} /></span> {item.meaning}
+                    </span>
+                  )}
                   {item.kind === "grammar" && `${item.pattern}：${item.meaning}`}
-                  {item.kind === "vocab" && `${item.word}（${item.reading}）${item.meaning}`}
+                  {item.kind === "vocab" && (
+                    <span className="leading-[2.2]">
+                      <span lang="ja"><WordRuby word={item.word} reading={item.reading} /></span> {item.meaning}
+                    </span>
+                  )}
                   {item.kind === "kanji" && `${item.kanji}　${[item.on, item.kun].filter(Boolean).join("／")}　${item.meaning}`}
                   {item.kind === "verb" && (
                     <>
-                      <span lang="ja">{verbPrompt(item)}</span>
+                      <span className="leading-[2.2]" lang="ja">
+                        <WordRuby word={item.dict} reading={item.reading} />
+                        {item.mode === "group" ? "是第幾類？" : ` → ${FORM_LABEL[item.form as VerbForm] ?? item.form}`}
+                      </span>
                       {answer && <span className="block text-bad" lang="ja">✗ {answer}</span>}
-                      <span className="block text-ok" lang="ja">✓ {verbAnswer(item)}</span>
+                      <span className="block pt-1 leading-[2.2] text-ok" lang="ja">
+                        ✓ {item.mode === "group" ? GROUP_OF[item.cls] : <WordRuby word={item.answer.word} reading={item.answer.reading} />}
+                      </span>
                     </>
                   )}
                 </li>
@@ -415,10 +428,14 @@ function QuizCard({ item, onDone, onSkip }: { item: QuizItem; onDone: (p: Pendin
   return (
     <>
       <article className="card mt-2 flex-1 rounded-3xl p-5">
-        <p className="text-xl leading-relaxed whitespace-pre-wrap" lang="ja">
-          {choices ? choices.stem : item.prompt}
+        <p className={`text-xl whitespace-pre-wrap ${hasReadings(choices ? choices.stem : item.prompt) ? "leading-[2.2]" : "leading-relaxed"}`} lang="ja">
+          <Ruby text={choices ? choices.stem : item.prompt} />
         </p>
-        {choices?.hint && <p className="mt-1 text-sm text-muted" lang="ja">（{choices.hint}）</p>}
+        {choices?.hint && (
+          <p className="mt-1 text-sm text-muted" lang="ja">
+            （<Ruby text={choices.hint} />）
+          </p>
+        )}
         {choices && blanks.length > 0 && (
           <div className="mt-4 space-y-3">
             {blanks.map((b) => (
@@ -707,12 +724,12 @@ function RecallDetail({ item }: { item: RecallItem }) {
       <p className="text-lg font-semibold">{item.meaning}</p>
       {item.connection && (
         <p className="text-sm text-muted">
-          接續：<span lang="ja">{item.connection}</span>
+          接續：<span lang="ja"><Ruby text={item.connection} /></span>
         </p>
       )}
       {item.confusable && (
         <p className="text-sm text-muted">
-          易混淆：<span lang="ja">{item.confusable}</span>
+          易混淆：<span lang="ja"><Ruby text={item.confusable} /></span>
         </p>
       )}
     </div>
@@ -967,7 +984,7 @@ export function KanjiDetail({ item }: { item: KanjiItem }) {
       )}
       {(item.hint || item.confusable) && (
         <p className="text-xs text-muted" lang="zh-Hant">
-          {[item.hint, item.confusable && `易混淆：${item.confusable}`].filter(Boolean).join("　")}
+          <Ruby text={[item.hint, item.confusable && `易混淆：${item.confusable}`].filter(Boolean).join("　")} />
         </p>
       )}
       <p className="text-xs text-muted">{[item.chapter, item.status].filter(Boolean).join("・")}</p>
@@ -1008,7 +1025,11 @@ function VocabDetail({ item }: { item: VocabItem }) {
                 <span className="font-semibold" lang={lang}>
                   <Ruby text={u.ja} />
                 </span>
-                {u.zh && <span className="ml-2 text-ink-2">{u.zh}</span>}
+                {u.zh && (
+                  <span className="ml-2 text-ink-2">
+                    <Ruby text={u.zh} />
+                  </span>
+                )}
               </p>
             ),
           )}

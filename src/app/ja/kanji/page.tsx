@@ -1,3 +1,4 @@
+import { Ruby } from "@/components/Ruby";
 import { Speak } from "@/components/Speak";
 import { speakableJa } from "@/lib/speech";
 import Link from "next/link";
@@ -98,7 +99,7 @@ export default async function KanjiTablePage({ searchParams }: { searchParams: P
             )}
             {(k.hint || k.confusable) && (
               <p className="mt-1.5 text-xs text-muted" lang="zh-Hant">
-                {[k.hint, k.confusable && `易混淆：${k.confusable}`].filter(Boolean).join("　")}
+                <Ruby text={[k.hint, k.confusable && `易混淆：${k.confusable}`].filter(Boolean).join("　")} />
               </p>
             )}
             <KanjiDetail id={k.id} kanji={k.kanji} />

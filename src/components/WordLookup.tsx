@@ -1,4 +1,5 @@
 "use client";
+import { WordRuby } from "@/components/Ruby";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Ruby } from "./Ruby";
@@ -192,11 +193,11 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
                 </div>
                 <p className="text-sm">{k.meaning}</p>
                 {k.examples.length > 0 && (
-                  <ul className="space-y-0.5 text-[13px] text-ink-2">
+                  <ul className="space-y-0.5 text-[13px] leading-[2.2] text-ink-2">
                     {k.examples.map((e) => (
                       <li key={e.word + e.reading}>
                         <span lang="ja">
-                          {e.word}（{e.reading}）
+                          <WordRuby word={e.word} reading={e.reading} />
                         </span>
                         {e.zh && <span className="ml-1.5 text-muted">{e.zh}</span>}
                       </li>

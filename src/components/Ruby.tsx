@@ -1,8 +1,7 @@
-import { explanationSegments, rubyParts } from "@/lib/furigana";
+import { explanationSegments, rubyParts, wordRubyParts, type RubyPart } from "@/lib/furigana";
 
-/** 「漢字（かな）」顯示成漢字上方的小字讀音；word 有給就把單字標成強調色 */
-export function Ruby({ text, word }: { text: string; word?: string }) {
-  return rubyParts(text, word).map((p, i) => {
+function Parts({ parts }: { parts: RubyPart[] }) {
+  return parts.map((p, i) => {
     // 不用 <ruby>（瀏覽器一律把漢字平均撐開）：讀音不比漢字寬就照常排；
     // 讀音（字級 0.5em）比漢字寬時才把這個詞撐到讀音寬度，免得和旁邊的讀音疊在一起（一生懸命（いっしょうけんめい）勉強（べんきょう））
     const wide = p.rt && [...p.rt].length * 0.5 > [...p.text].length;
@@ -25,6 +24,16 @@ export function Ruby({ text, word }: { text: string; word?: string }) {
       <span key={i}>{body}</span>
     );
   });
+}
+
+/** 「漢字（かな）」顯示成漢字上方的小字讀音；word 有給就把單字標成強調色 */
+export function Ruby({ text, word }: { text: string; word?: string }) {
+  return <Parts parts={rubyParts(text, word)} />;
+}
+
+/** 單字和讀音分開存的（書く／かく）→ 漢字上方小字讀音，假名詞照原樣 */
+export function WordRuby({ word, reading }: { word: string; reading: string }) {
+  return <Parts parts={wordRubyParts(word, reading)} />;
 }
 
 /** 題庫解析：「」裡的日文顯示振假名，其他是中文說明照原樣 */

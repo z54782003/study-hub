@@ -28,8 +28,8 @@ function Head({ card }: { card: Card }) {
         <span className="tag bg-accent-soft text-accent">今日文型</span>
         <h1 className="text-[34px] leading-tight font-bold" lang="ja">{card.pattern}</h1>
         <p className="text-xl leading-snug font-bold">{card.meaning}</p>
-        {card.connection && <p className="text-sm text-ink-2">接續：<span lang="ja">{card.connection}</span></p>}
-        {card.confusable && <p className="text-sm text-ink-2">易混淆：<span lang="ja">{card.confusable}</span></p>}
+        {card.connection && <p className="text-sm text-ink-2">接續：<span lang="ja"><Ruby text={card.connection} /></span></p>}
+        {card.confusable && <p className="text-sm text-ink-2">易混淆：<span lang="ja"><Ruby text={card.confusable} /></span></p>}
       </div>
     );
   return (

@@ -1,6 +1,8 @@
 import { labelItem, parseClassTitle, splitLesson, splitNumbered, type NoteItem } from "@/lib/classNote";
 import type { TodayData } from "@/lib/types";
 import { Icon } from "./Icon";
+import { ExplanationText, Ruby } from "./Ruby";
+import { hasReadings } from "@/lib/furigana";
 
 const SHOWN = 5;
 // 連絡、テスト予告加底色（不只靠顏色：前面有文字標籤）
@@ -28,9 +30,9 @@ function NoteList({ items }: { items: NoteItem[] }) {
       ) : (
         <span className="mt-0.5 w-5 shrink-0 text-center text-xs tabular-nums text-muted">{it.n}</span>
       )}
-      <span className="min-w-0 text-sm leading-relaxed" lang="ja">
+      <span className={`min-w-0 text-sm ${hasReadings(it.body) ? "leading-[2.2]" : "leading-relaxed"}`} lang="ja">
         {it.label && !KIND_MARK[it.kind] && <span className="mr-1.5 font-semibold">{it.label}</span>}
-        {it.body}
+        <ExplanationText text={it.body} />
       </span>
     </li>
   );
@@ -63,7 +65,9 @@ function Homework({ text }: { text: string }) {
         {items.map((h, i) => (
           <li key={i} className="flex gap-2">
             <span className="text-muted">・</span>
-            <span className="min-w-0">{h}</span>
+            <span className="min-w-0">
+              <ExplanationText text={h} />
+            </span>
           </li>
         ))}
       </ul>
@@ -120,7 +124,7 @@ export function ClassCard({ classNote, preview }: Pick<TodayData, "classNote" | 
         </div>
         {lesson?.detail && (
           <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-muted" lang="ja">
-            {lesson.detail}
+            <ExplanationText text={lesson.detail} />
           </p>
         )}
         {preview.grammar.length > 0 && (
@@ -133,8 +137,8 @@ export function ClassCard({ classNote, preview }: Pick<TodayData, "classNote" | 
                   <li key={g} className="flex gap-1.5">
                     <span className="shrink-0 font-semibold text-accent">{"①②③④⑤⑥⑦⑧⑨⑩"[i] ?? `${i + 1}.`}</span>
                     <span className="min-w-0">
-                      <span className="block text-base font-semibold" lang="ja">
-                        {ja.replace(/^[①-⑳\d.、．]+\s*/, "")}
+                      <span className={`block text-base font-semibold ${hasReadings(ja) ? "leading-[2.2]" : ""}`} lang="ja">
+                        <Ruby text={ja.replace(/^[①-⑳\d.、．]+\s*/, "")} />
                       </span>
                       {zh && <span className="block text-[13px] text-ink-2">{zh}</span>}
                     </span>
@@ -148,14 +152,16 @@ export function ClassCard({ classNote, preview }: Pick<TodayData, "classNote" | 
           <details className="mt-2 rounded-xl bg-card-2 px-3 py-2 text-sm">
             <summary className="cursor-pointer text-xs font-semibold text-ink-2">易混淆整理</summary>
             <p className="mt-1 leading-relaxed" lang="ja">
-              {preview.grammarNote.replace(/^易混淆總?整理[：:]\s*/, "")}
+              <ExplanationText text={preview.grammarNote.replace(/^易混淆總?整理[：:]\s*/, "")} />
             </p>
           </details>
         )}
         {preview.exam && (
           <p className="mt-3 flex items-center gap-2 rounded-xl bg-exam-soft px-3 py-2.5 text-sm font-bold text-exam" lang="ja">
             <Icon name="bell" size={18} stroke={2} className="shrink-0" />
-            {preview.exam}
+            <span>
+              <ExplanationText text={preview.exam} />
+            </span>
           </p>
         )}
         <p className="mt-3 text-xs text-muted">下課後整理好筆記，這裡會換成課堂重點和作業</p>

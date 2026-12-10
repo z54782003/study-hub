@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explanationSegments, fixOkurigana, flipReadings, hasReadings, rubyParts } from "./furigana";
+import { explanationSegments, fixOkurigana, flipReadings, hasReadings, rubyParts, wordRubyParts } from "./furigana";
 
 describe("rubyParts", () => {
   it("turns bracketed readings into ruby", () => {
@@ -102,5 +102,26 @@ describe("rubyParts with numbers", () => {
       { text: "4、5", hit: false },
       { text: "回", rt: "かい", hit: false },
     ]);
+  });
+});
+
+describe("wordRubyParts", () => {
+  it("keeps shared kana outside the reading", () => {
+    expect(wordRubyParts("書く", "かく")).toEqual([
+      { text: "書", rt: "か", hit: false },
+      { text: "く", hit: false },
+    ]);
+    expect(wordRubyParts("たこ焼き", "たこやき")).toEqual([
+      { text: "たこ", hit: false },
+      { text: "焼", rt: "や", hit: false },
+      { text: "き", hit: false },
+    ]);
+  });
+  it("puts the whole reading over mixed words", () => {
+    expect(wordRubyParts("飲み放題", "のみほうだい")).toEqual([{ text: "飲み放題", rt: "のみほうだい", hit: false }]);
+  });
+  it("leaves kana words alone", () => {
+    expect(wordRubyParts("ある", "ある")).toEqual([{ text: "ある", hit: false }]);
+    expect(wordRubyParts("ビジネス", "")).toEqual([{ text: "ビジネス", hit: false }]);
   });
 });

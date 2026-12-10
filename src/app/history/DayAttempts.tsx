@@ -48,7 +48,7 @@ export function DayAttempts({ items, initialKind }: { items: Attempt[]; initialK
               <a href={a.url} target="_blank" rel="noreferrer" className="flex items-start gap-2 px-4 py-3 text-sm">
                 <span className="min-w-0 flex-1">
                   <span className="tag mr-2 bg-card-2 text-ink-2">{a.kind}</span>
-                  <span lang="ja">{a.title}</span>
+                  <span className={hasReadings(normalizeReadings(a.title)) ? "leading-[2.2]" : ""} lang="ja"><Ruby text={normalizeReadings(a.title)} /></span>
                   {a.answer && (
                     <span className="mt-1 block text-bad" lang="ja">
                       ✗ {a.answer}

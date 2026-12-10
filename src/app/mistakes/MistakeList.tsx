@@ -35,8 +35,8 @@ export function MistakeList({ items }: { items: QuizItem[] }) {
               <span>{i.qtype}</span>
               {i.lastTested && <span>{i.lastTested.slice(5).replace("-", "/")} 答錯</span>}
             </div>
-            <p className="mt-1 leading-relaxed" lang="ja">
-              {i.prompt}
+            <p className={`mt-1 ${hasReadings(i.prompt) ? "leading-[2.2]" : "leading-relaxed"}`} lang="ja">
+              <Ruby text={i.prompt} />
             </p>
             {i.myAnswer && (
               <p className="mt-1.5 text-sm text-bad" lang="ja">

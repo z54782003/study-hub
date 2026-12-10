@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
 import { getClassNote } from "@/lib/data";
 import { formatJP } from "@/lib/dates";
-import { Ruby } from "@/components/Ruby";
+import { ExplanationText, Ruby } from "@/components/Ruby";
 import { hasReadings } from "@/lib/furigana";
 import { keyPoints, type GrammarPoint, type Seg } from "@/lib/noteGrammar";
 import { NoteReview } from "./NoteReview";
@@ -10,10 +10,13 @@ import { NoteReview } from "./NoteReview";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "課堂筆記・Study Hub" };
 
-/** ruby：純日文的地方（句型、例句）把「漢字（かな）」顯示成上方小字讀音；說明、易錯夾中文，照原樣 */
+/**
+ * ruby：純日文的地方（句型、例句）把「漢字（かな）」顯示成上方小字讀音；
+ * 說明、易錯夾中文：只有「」『』裡的日文顯示振假名，其他讀音括號拿掉（ExplanationText）
+ */
 function Text({ segs, ruby }: { segs: Seg[]; ruby?: boolean }) {
   return segs.map((s, i) => {
-    const body = ruby ? <Ruby text={s.text} /> : s.text;
+    const body = ruby ? <Ruby text={s.text} /> : <ExplanationText text={s.text} />;
     return s.bold ? <b key={i}>{body}</b> : <span key={i}>{body}</span>;
   });
 }
@@ -40,7 +43,7 @@ function Lines({ label, lines, warn, short, ruby }: { label: string; lines: Seg[
   if (!lines.length) return null;
   const key = short ? keyPoints(lines) : lines;
   return (
-    <div className="text-[15px] leading-relaxed">
+    <div className={`text-[15px] ${lines.some((l) => l.some((s) => hasReadings(s.text))) ? "leading-[2.2]" : "leading-relaxed"}`}>
       <div className={`label ${warn ? "text-due" : ""}`}>{label}</div>
       <List lines={key} ruby={ruby} />
       {key !== lines && (
@@ -63,8 +66,8 @@ function Point({ g }: { g: GrammarPoint }) {
     <details open className="card overflow-hidden">
       <summary className="flex cursor-pointer list-none items-baseline gap-2 px-4 py-3">
         <span className="text-lg font-bold text-accent">{g.no}</span>
-        <span className="text-[17px] font-bold" lang="ja">
-          {g.title}
+        <span className={`text-[17px] font-bold ${hasReadings(g.title) ? "leading-[2.2]" : ""}`} lang="ja">
+          <Ruby text={g.title} />
         </span>
       </summary>
       <div className="space-y-3 border-t border-line px-4 py-3">
@@ -79,7 +82,11 @@ function Point({ g }: { g: GrammarPoint }) {
                   <p lang="ja" className={e.ja.some((s) => hasReadings(s.text)) ? "pt-1 leading-[2.2]" : undefined}>
                     <Text segs={e.ja} ruby />
                   </p>
-                  {e.note && <p className="text-[13px] text-muted">{e.note}</p>}
+                  {e.note && (
+                    <p className="text-[13px] text-muted">
+                      <ExplanationText text={e.note} />
+                    </p>
+                  )}
                 </li>
               ))}
             </ol>
@@ -105,7 +112,7 @@ export default async function ClassNotePage({ params }: { params: Promise<{ id: 
       {note.callouts.map((c) => (
         <section key={c.title} className={`card mb-3 px-4 py-3 ${c.warn ? "border-due/40" : ""}`}>
           <div className={`label ${c.warn ? "text-due" : ""}`}>{c.warn ? "⚠️ " : "🎯 "}{c.title}</div>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-[15px] leading-relaxed" lang="ja">
+          <ul className={`mt-1 list-disc space-y-1 pl-5 text-[15px] ${c.lines.some((l) => l.some((s) => hasReadings(s.text))) ? "leading-[2.2]" : "leading-relaxed"}`} lang="ja">
             {c.lines.map((l, i) => (
               <li key={i}>
                 <Text segs={l} ruby />

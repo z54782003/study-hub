@@ -1,5 +1,5 @@
 import { Speak } from "@/components/Speak";
-import { Ruby } from "@/components/Ruby";
+import { ExplanationText, Ruby } from "@/components/Ruby";
 import { hasReadings } from "@/lib/furigana";
 import { keepWordJa } from "@/lib/speech";
 import type { N3Detail } from "@/lib/n3Detail";
@@ -33,7 +33,9 @@ export function DetailBody({ d, mark }: { d: N3Detail; mark: string }) {
       {d.usage && (
         <section className="space-y-1.5">
           <div className="label">用法</div>
-          <p className="text-[15px] leading-relaxed whitespace-pre-line">{d.usage}</p>
+          <p className={`text-[15px] whitespace-pre-line ${hasReadings(d.usage) ? "leading-[2.2]" : "leading-relaxed"}`}>
+            <ExplanationText text={d.usage} />
+          </p>
         </section>
       )}
       {d.forms.length > 0 && (
@@ -51,7 +53,7 @@ export function DetailBody({ d, mark }: { d: N3Detail; mark: string }) {
             {d.collocations.map((c, k) => (
               <div key={k} className="contents">
                 <dt className="font-semibold" lang="ja"><Ruby text={c.ja} /></dt>
-                <dd className="text-ink-2">{c.zh}</dd>
+                <dd className="text-ink-2"><Ruby text={c.zh} /></dd>
               </div>
             ))}
           </dl>
@@ -61,7 +63,9 @@ export function DetailBody({ d, mark }: { d: N3Detail; mark: string }) {
       {d.compare && (
         <section className="space-y-1.5">
           <div className="label">比較</div>
-          <p className="text-[15px] leading-relaxed whitespace-pre-line">{d.compare}</p>
+          <p className={`text-[15px] whitespace-pre-line ${hasReadings(d.compare) ? "leading-[2.2]" : "leading-relaxed"}`}>
+            <ExplanationText text={d.compare} />
+          </p>
         </section>
       )}
     </>

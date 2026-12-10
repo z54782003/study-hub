@@ -93,3 +93,24 @@ export function rubyParts(text: string, word = ""): RubyPart[] {
   }
   return out;
 }
+
+const KANA = /[぀-ゟー]/;
+/**
+ * 單字和讀音分開存的（書く／かく、たこ焼き／たこやき、飲み放題／のみほうだい）→ 振假名片段：
+ * 前後相同的平假名留在讀音外面，中間整段標讀音；讀音跟字一樣（假名詞）就不標
+ */
+export function wordRubyParts(word: string, reading: string): RubyPart[] {
+  if (!reading || word === reading || !/[一-鿿々〆ヶ]/.test(word)) return [{ text: word, hit: false }];
+  let head = 0;
+  while (head < word.length && head < reading.length && word[head] === reading[head] && KANA.test(word[head])) head++;
+  let tail = 0;
+  while (tail < word.length - head && tail < reading.length - head && word[word.length - 1 - tail] === reading[reading.length - 1 - tail] && KANA.test(word[word.length - 1 - tail])) tail++;
+  const core = word.slice(head, word.length - tail);
+  const rt = reading.slice(head, reading.length - tail);
+  if (!core || !rt) return [{ text: word, hit: false }];
+  return [
+    ...(head ? [{ text: word.slice(0, head), hit: false }] : []),
+    { text: core, rt, hit: false },
+    ...(tail ? [{ text: word.slice(word.length - tail), hit: false }] : []),
+  ];
+}
