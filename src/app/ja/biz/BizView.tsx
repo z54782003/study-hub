@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Ruby } from "@/components/Ruby";
+import { ExplanationText, Ruby } from "@/components/Ruby";
 import { Speak } from "@/components/Speak";
 import { hasReadings } from "@/lib/furigana";
 import { bizSpeechText, type BizContent, type BizScene } from "@/lib/biz";
@@ -152,6 +152,11 @@ export function BizView({
                         <span className="ml-1 font-bold">
                           <Ruby text={it.a} />
                         </span>
+                        {it.note && (
+                          <span className="mt-1 block rounded-lg bg-card-2 px-3 py-2 text-sm leading-relaxed text-ink-2" lang="zh-Hant">
+                            <ExplanationText text={it.note} />
+                          </span>
+                        )}
                       </details>
                     )}
                   </li>

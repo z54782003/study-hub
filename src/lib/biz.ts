@@ -12,7 +12,8 @@ import { parseTranscript, type TranscriptLine } from "./lessonAudio";
 export type BizBlock = { type: string; text: string; cells?: string[] };
 export type BizWord = { word: string; reading: string; zh: string };
 export type BizScene = { title: string | null; lines: TranscriptLine[] };
-export type BizDrill = { title: string; items: { q: string; a: string | null }[] };
+/** note＝詳解（Notion 寫成「題目｜答：○｜解：…」） */
+export type BizDrill = { title: string; items: { q: string; a: string | null; note?: string }[] };
 export type BizRoleplay = { title: string; prompts: string[]; lines: TranscriptLine[] };
 export type BizWriting = { title: string; prompts: string[]; example: string | null };
 export type BizContent = {
@@ -95,8 +96,12 @@ export function parseBizPage(blocks: BizBlock[]): BizContent {
         break;
       case "drills": {
         const d = c.drills.at(-1) ?? (c.drills.push({ title: "", items: [] }), c.drills[0]);
-        const [q, ...rest] = text.split(/｜答[：:]/);
-        d.items.push({ q: q.trim(), a: rest.join("").trim() || null });
+        const [body, ...notes] = text.split(/｜解[：:]/);
+        const [q, ...rest] = body.split(/｜答[：:]/);
+        const item: BizDrill["items"][number] = { q: q.trim(), a: rest.join("").trim() || null };
+        const note = notes.join("").trim();
+        if (note) item.note = note;
+        d.items.push(item);
         break;
       }
       case "roleplays": {

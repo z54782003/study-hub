@@ -14,7 +14,7 @@ describe("parseBizPage", () => {
     { type: "paragraph", text: "ヤン：ああ、田中さん。" },
     { type: "heading_2", text: "練習" },
     { type: "heading_3", text: "p.4 2.①" },
-    { type: "bulleted_list_item", text: "注文してから、食券を買う。｜答：×" },
+    { type: "bulleted_list_item", text: "注文してから、食券を買う。｜答：×｜解：先在券売機買食券才點餐。" },
     { type: "bulleted_list_item", text: "（　）に言葉を書いてください。" },
     { type: "heading_2", text: "重點句型" },
     { type: "bulleted_list_item", text: "まず〜て、それから〜" },
@@ -50,7 +50,7 @@ describe("parseBizPage", () => {
   });
   it("splits drill answers", () => {
     expect(c.drills[0].items).toEqual([
-      { q: "注文してから、食券を買う。", a: "×" },
+      { q: "注文してから、食券を買う。", a: "×", note: "先在券売機買食券才點餐。" },
       { q: "（　）に言葉を書いてください。", a: null },
     ]);
   });
