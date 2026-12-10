@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bizLessonLabel, bizVocabLesson, parseBizPage } from "./biz";
+import { bizLessonLabel, bizSpeechText, bizVocabLesson, parseBizPage } from "./biz";
 
 describe("parseBizPage", () => {
   const c = parseBizPage([
@@ -71,5 +71,11 @@ describe("biz labels", () => {
     expect(bizVocabLesson("初中級", 2)).toBe("ビジネス 2課");
     expect(bizVocabLesson("入門編", 1)).toBe("入門編 第1回");
     expect(bizLessonLabel("入門編", 3)).toBe("第3回");
+  });
+});
+
+describe("bizSpeechText", () => {
+  it("reads placeholder marks aloud", () => {
+    expect(bizSpeechText("〇〇と申します。△か月前に□□から")).toBe("まるまると申します。さんかくか月前にしかくしかくから");
   });
 });

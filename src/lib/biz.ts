@@ -131,3 +131,9 @@ export const bizVocabLesson = (book: string, n: number) => (book === "入門編"
 
 /** 課的顯示名稱：「2課」「第1回」 */
 export const bizLessonLabel = (book: string, n: number) => (book === "入門編" ? `第${n}回` : `${n}課`);
+
+/** 要產音檔的句子：スクリプト和ロールプレイ範例會話的每句台詞（去重） */
+export const bizSpeechLines = (c: BizContent) => [...new Set([...c.scripts.flatMap((s) => s.lines), ...c.roleplays.flatMap((r) => r.lines)].map((l) => l.text).filter((t) => t && t !== "⋮"))];
+
+/** 念出來的文字：講義的填空記號照日本人念法（〇〇＝まるまる、△＝さんかく、□＝しかく）；顯示照原樣 */
+export const bizSpeechText = (text: string) => text.replace(/[〇○]/g, "まる").replace(/△/g, "さんかく").replace(/[□◻]/g, "しかく");

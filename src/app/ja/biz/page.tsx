@@ -25,7 +25,7 @@ export default async function BizPage({ searchParams }: { searchParams: Promise<
   const all = await getBizLessons().catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
   const lessons = all instanceof Error ? [] : all.filter((l) => l.book === book);
   const lesson = lessons.find((l) => String(l.n) === q.l) ?? lessons[0];
-  const content = lesson ? await getBizLesson(lesson.id, lesson.edited).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))) : null;
+  const data = lesson ? await getBizLesson(lesson).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))) : null;
 
   return (
     <>
@@ -73,12 +73,14 @@ export default async function BizPage({ searchParams }: { searchParams: Promise<
             {bizLessonLabel(lesson.book, lesson.n)} {lesson.title}
           </h2>
           {lesson.pages && <p className="mb-3 text-sm text-muted">講義 {lesson.pages}</p>}
-          {content instanceof Error ? (
-            <StatusMessage tone="error" title="讀不到這課的內容" body={`Notion 回應：${content.message}`} />
-          ) : content ? (
+          {data instanceof Error ? (
+            <StatusMessage tone="error" title="讀不到這課的內容" body={`Notion 回應：${data.message}`} />
+          ) : data ? (
             <BizView
               key={lesson.id}
-              content={content}
+              content={data.content}
+              lineAudio={data.lineAudio}
+              wordAudio={data.wordAudio}
               lessonId={lesson.id}
               lessonName={`${book === "入門編" ? "入門編 " : "ビジネス "}${bizLessonLabel(lesson.book, lesson.n)}`}
               practiceHref={book === "初中級" ? `/review/session?src=bank&biz=${lesson.n}` : null}

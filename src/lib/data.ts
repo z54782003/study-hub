@@ -18,10 +18,10 @@ import { audioKey, lessonRows, lessonTitle, parseIndexPage, parseTranscript, typ
 import { noteCallouts, parseNoteGrammar, type GrammarPoint, type NoteBlock, type NoteCallout, type Seg } from "./noteGrammar";
 import { EN_OTHER, EN_TOPICS, LESSON_COUNT, LEVELS, noteBizLessons } from "./reviewSource";
 import { findChildPages } from "./childPages";
-import { parseBizPage, type BizBlock, type BizContent } from "./biz";
+import { bizSpeechLines, parseBizPage, type BizBlock, type BizContent } from "./biz";
 import { byRank, cleanQuery, matchingExamples, vocabCardHref } from "./lookup";
 import { bookOf, lessonNo, parseAnswers, type Book, type SpeakingSet } from "./speaking";
-import { AUDIO_PROPERTY, currentAudio, kanjiExampleAudio, kanjiExampleKey, type AudioSource, type CurrentAudio } from "./jaAudioFiles";
+import { AUDIO_PROPERTY, bizAudio, currentAudio, kanjiExampleAudio, kanjiExampleKey, type AudioSource, type CurrentAudio } from "./jaAudioFiles";
 import { NOTE_REVIEW_OPTIONS } from "./noteReview";
 import { tedDoneChange } from "./tedLog";
 import { dayStats, monthEnd, shiftMonth, streak, type DayStat } from "./history";
@@ -45,6 +45,7 @@ import {
 } from "./srs";
 import type {
   AnswerPayload,
+  AudioRef,
   Link,
   GradeResult,
   GrammarItem,
@@ -412,6 +413,11 @@ export async function vocabAudioUrl(id: string, kind: string): Promise<string | 
   if (source === DS.kanji.replace(/-/g, "") && kind.startsWith("k-")) {
     const examples = kanjiExamples(p);
     return Object.values(kanjiExampleAudio(p.id, examples, files(p, AUDIO_PROPERTY))).find((a) => a.fallback.endsWith(`/${kind}`))?.url ?? null;
+  }
+  // ビジネス講義的台詞（b-內容雜湊）
+  if (source === DS.bizLectures.replace(/-/g, "") && kind.startsWith("b-")) {
+    const lines = bizSpeechLines(await cachedBizContent(p.id, p.last_edited_time));
+    return Object.values(bizAudio(p.id, lines, files(p, AUDIO_PROPERTY))).find((a) => a.fallback.endsWith(`/${kind}`))?.url ?? null;
   }
   if (source !== DS.vocab.replace(/-/g, "")) return null;
   const audio = vocabAudio(p);
@@ -2024,7 +2030,7 @@ export async function getSpeaking(book: Book, lesson: string | null): Promise<{ 
 
 // ── ビジネス講義 ─────────────────────────────────
 
-export type BizLesson = { id: string; title: string; book: string; n: number; pages: string; edited: string };
+export type BizLesson = { id: string; title: string; book: string; n: number; pages: string; edited: string; files: { name: string; url: string; expires: string | null }[] };
 
 const cachedBizLessons = unstable_cache(
   async (): Promise<BizLesson[]> =>
@@ -2035,6 +2041,7 @@ const cachedBizLessons = unstable_cache(
       n: num(p, "課"),
       pages: text(p, "講義頁碼"),
       edited: p.last_edited_time,
+      files: files(p, AUDIO_PROPERTY),
     })),
   ["biz-lessons"],
   { revalidate: 600, tags: ["biz"] },
@@ -2064,8 +2071,22 @@ const cachedBizContent = unstable_cache(async (id: string, _edited: string): Pro
   revalidate: 86400,
 });
 
-export async function getBizLesson(id: string, edited: string): Promise<BizContent> {
-  return cachedBizContent(id, edited);
+/** 講義內容＋台詞音檔（key＝台詞）＋單字表的單字庫音檔（key＝單字） */
+export async function getBizLesson(lesson: BizLesson): Promise<{ content: BizContent; lineAudio: Record<string, AudioRef>; wordAudio: Record<string, AudioRef> }> {
+  const content = await cachedBizContent(lesson.id, lesson.edited);
+  const lineAudio = bizAudio(lesson.id, bizSpeechLines(content), lesson.files);
+  const words = [...new Set(content.words.map((w) => w.word))];
+  const wordAudio: Record<string, AudioRef> = {};
+  if (words.length && !useMock())
+    await queryAll(DS.vocab, { and: [{ property: "語言", select: { equals: "🇯🇵 日文" } }, { or: words.map((w) => ({ property: "單字", title: { equals: w } })) }] } as never, undefined, 100)
+      .then((pages) => {
+        for (const p of pages) {
+          const a = vocabAudio(p).w;
+          if (a) wordAudio[text(p, "單字")] = a;
+        }
+      })
+      .catch((e) => console.warn("ビジネス單字音檔讀不到", e instanceof Error ? e.message : e));
+  return { content, lineAudio, wordAudio };
 }
 
 /** ビジネス記述：AI 批改，寫一筆作答紀錄（類型＝題庫，AI 評語開頭標「ビジネス記述」） */

@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { Ruby, WordRuby } from "@/components/Ruby";
 import { Speak } from "@/components/Speak";
 import { hasReadings } from "@/lib/furigana";
-import type { BizContent, BizScene } from "@/lib/biz";
+import { bizSpeechText, type BizContent, type BizScene } from "@/lib/biz";
+import type { AudioRef } from "@/lib/types";
 import type { TranscriptLine } from "@/lib/lessonAudio";
 
 type Tab = "lecture" | "words" | "roleplay" | "writing";
@@ -20,7 +21,7 @@ const ZH_KEY = "lesson-audio-zh";
 
 const leading = (texts: string[]) => (texts.some(hasReadings) ? "leading-[2.3]" : "leading-relaxed");
 
-function Lines({ lines, zh }: { lines: TranscriptLine[]; zh: boolean }) {
+function Lines({ lines, zh, audio }: { lines: TranscriptLine[]; zh: boolean; audio: Record<string, AudioRef> }) {
   return (
     <div className={`space-y-1 text-[15px] ${leading(lines.map((l) => `${l.speaker ?? ""}${l.text}`))}`} lang="ja">
       {lines.map((l, i) => (
@@ -40,14 +41,14 @@ function Lines({ lines, zh }: { lines: TranscriptLine[]; zh: boolean }) {
               )}
             </span>
           </p>
-          <Speak text={l.text} label="念出這句" className="-my-1.5" />
+          <Speak text={bizSpeechText(l.text)} audio={audio[l.text]} label="念出這句" className="-my-1.5" />
         </div>
       ))}
     </div>
   );
 }
 
-function Scenes({ scenes, zh }: { scenes: BizScene[]; zh: boolean }) {
+function Scenes({ scenes, zh, audio }: { scenes: BizScene[]; zh: boolean; audio: Record<string, AudioRef> }) {
   return (
     <div className="space-y-4">
       {scenes.map((s, i) => (
@@ -57,7 +58,7 @@ function Scenes({ scenes, zh }: { scenes: BizScene[]; zh: boolean }) {
               <Ruby text={s.title} />
             </h4>
           )}
-          <Lines lines={s.lines} zh={zh} />
+          <Lines lines={s.lines} zh={zh} audio={audio} />
         </section>
       ))}
     </div>
@@ -158,7 +159,21 @@ function Writing({ w, lessonId, lessonName }: { w: BizContent["writings"][number
   );
 }
 
-export function BizView({ content: c, lessonId, lessonName, practiceHref }: { content: BizContent; lessonId: string; lessonName: string; practiceHref: string | null }) {
+export function BizView({
+  content: c,
+  lineAudio,
+  wordAudio,
+  lessonId,
+  lessonName,
+  practiceHref,
+}: {
+  content: BizContent;
+  lineAudio: Record<string, AudioRef>;
+  wordAudio: Record<string, AudioRef>;
+  lessonId: string;
+  lessonName: string;
+  practiceHref: string | null;
+}) {
   const [tab, setTab] = useState<Tab>("lecture");
   const [zh, setZh] = useState(false);
   const [shown, setShown] = useState<Set<number>>(new Set());
@@ -201,7 +216,7 @@ export function BizView({ content: c, lessonId, lessonName, practiceHref }: { co
       {tab === "lecture" && (
         <div className="space-y-4">
           <List title="🎯 目標" items={c.goals} />
-          {c.scripts.length > 0 && <Scenes scenes={c.scripts} zh={zh} />}
+          {c.scripts.length > 0 && <Scenes scenes={c.scripts} zh={zh} audio={lineAudio} />}
           <List title="重點句型" items={c.patterns} />
           {c.drills.map((d, i) => (
             <section key={i} className="card p-4">
@@ -244,7 +259,7 @@ export function BizView({ content: c, lessonId, lessonName, practiceHref }: { co
                 <WordRuby word={w.word} reading={w.reading} />
               </span>
               <span className="min-w-0 flex-1 text-sm text-ink-2">{w.zh}</span>
-              <Speak text={w.reading || w.word} label={`念出「${w.word}」`} />
+              <Speak text={w.reading || w.word} audio={wordAudio[w.word]} label={`念出「${w.word}」`} />
             </li>
           ))}
         </ul>
@@ -284,7 +299,7 @@ export function BizView({ content: c, lessonId, lessonName, practiceHref }: { co
                   >
                     {shown.has(i) ? "收起範例會話" : "先自己說，再看範例會話"}
                   </button>
-                  {shown.has(i) && <Lines lines={r.lines} zh={zh} />}
+                  {shown.has(i) && <Lines lines={r.lines} zh={zh} audio={lineAudio} />}
                 </>
               )}
             </section>

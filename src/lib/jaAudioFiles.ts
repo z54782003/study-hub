@@ -9,9 +9,9 @@ import type { AudioRef } from "./types";
 import { usageSpeechTexts } from "./usage";
 import { affixInput } from "./jaAudio";
 
-export type AudioKind = "w" | "e1" | "e2" | "u" | "k";
+export type AudioKind = "w" | "e1" | "e2" | "u" | "k" | "b";
 /** 每頁最多一個的種類；搭配（u）一行一個，另外用 usageAudioTexts */
-export type SingleKind = Exclude<AudioKind, "u" | "k">;
+export type SingleKind = Exclude<AudioKind, "u" | "k" | "b">;
 export const AUDIO_KINDS: SingleKind[] = ["w", "e1", "e2"];
 export const AUDIO_PROPERTY = "發音檔";
 
@@ -35,7 +35,7 @@ export const contentHash = (kind: AudioKind, text: string) => sha1(`${kind}\n${t
 export const audioFileName = (kind: AudioKind, content: string, gen: string) => `${kind}-${content}-${gen}.mp3`;
 
 export function parseAudioFileName(name: string): { kind: AudioKind; content: string; gen: string } | null {
-  const m = name.match(/^(w|e1|e2|u|k)-([0-9a-f]{8})-([0-9a-f]{6})\.mp3$/);
+  const m = name.match(/^(w|e1|e2|u|k|b)-([0-9a-f]{8})-([0-9a-f]{6})\.mp3$/);
   return m ? { kind: m[1] as AudioKind, content: m[2], gen: m[3] } : null;
 }
 
@@ -59,7 +59,7 @@ export function currentAudio(
   for (const f of files) {
     const p = parseAudioFileName(f.name);
     if (!p) continue;
-    if (p.kind === "k") continue;
+    if (p.kind === "k" || p.kind === "b") continue;
     if (p.kind === "u") {
       const text = usage.find((t) => contentHash("u", t) === p.content);
       if (text) (out.u ??= {})[text] = { url: f.url, expires: f.expires, fallback: `/api/vocab-audio/${pageId}/u-${p.content}` };
@@ -90,6 +90,23 @@ export function kanjiExampleAudio(
     const p = parseAudioFileName(f.name);
     const e = p?.kind === "k" ? byHash.get(p.content) : undefined;
     if (e) out[kanjiExampleKey(e.word, e.reading)] = { url: f.url, expires: f.expires, fallback: `/api/vocab-audio/${pageId}/k-${p!.content}` };
+  }
+  return out;
+}
+
+// ── ビジネス講義的スクリプト・範例會話 ─────────────────────
+
+/** 一句台詞一個音檔（b-內容雜湊），內容＝台詞的日文（不含說話者、翻譯）；改了就退回瀏覽器發音 */
+export const bizLineHash = (text: string) => contentHash("b", text);
+
+/** 伺服器端：講義頁「發音檔」欄裡對得上目前台詞的音檔，key＝台詞 */
+export function bizAudio(pageId: string, texts: string[], files: { name: string; url: string; expires: string | null }[]): Record<string, AudioRef> {
+  const out: Record<string, AudioRef> = {};
+  const byHash = new Map(texts.map((t) => [bizLineHash(t), t]));
+  for (const f of files) {
+    const p = parseAudioFileName(f.name);
+    const t = p?.kind === "b" ? byHash.get(p.content) : undefined;
+    if (t) out[t] = { url: f.url, expires: f.expires, fallback: `/api/vocab-audio/${pageId}/b-${p!.content}` };
   }
   return out;
 }

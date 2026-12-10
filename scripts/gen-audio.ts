@@ -15,6 +15,7 @@
  *   npm run gen-audio -- --lesson "初中級 L1" --speaker 春日部つむぎ
  *       產生並上傳一課；--dry-run 只比對讀音、出報告，不合成也不上傳。
  *   npm run gen-audio -- --all --speaker 春日部つむぎ
+ *   npm run gen-audio -- --biz --speaker 春日部つむぎ    （ビジネス講義的スクリプト・範例會話每句一個音檔，放在講義頁的「發音檔」欄）
  *   npm run gen-audio -- --kanji --speaker 春日部つむぎ   （漢字庫「例詞」每一行一個音檔，放在漢字頁的「發音檔」欄）
  *       全部日文單字。可以隨時 Ctrl-C，做完手上那個字就停；再跑一次會從沒做完的接著做
  *       （Notion 上已經有、內容沒變的音檔不會重產也不會重傳）。
@@ -68,6 +69,7 @@ import {
   AUDIO_PROPERTY,
   audioFileName,
   audioText,
+  bizLineHash,
   contentHash,
   genHash,
   kanjiExampleText,
@@ -76,13 +78,15 @@ import {
   type AudioKind,
   type AudioSource,
 } from "../src/lib/jaAudioFiles";
+import { bizSpeechLines, bizSpeechText, parseBizPage, type BizBlock } from "../src/lib/biz";
 
 const VOCAB_DS = "e4612b22-a490-4ba2-9ef5-11b2f07f8ccb";
 const VOICEVOX = process.env.VOICEVOX_URL ?? "http://localhost:50021";
 const OUT = "audio-out";
 const VOICE_TEST_SPEAKERS = ["春日部つむぎ", "冥鳴ひまり", "青山龍星"];
-const KIND_LABEL: Record<AudioKind, string> = { w: "單字", e1: "例句1", e2: "例句2", u: "搭配", k: "例詞" };
+const KIND_LABEL: Record<AudioKind, string> = { w: "單字", e1: "例句1", e2: "例句2", u: "搭配", k: "例詞", b: "台詞" };
 const KANJI_DS = "a05cd8c3-2228-4aca-af1f-d7d6d95f3980";
+const BIZ_DS = "432097c5-7668-812d-8ee6-000b60c6f821";
 // 合成參數（改了會讓所有音檔重產）
 const SYNTH = { speedScale: 1, prePhonemeLength: 0.1, postPhonemeLength: 0.1, outputSamplingRate: 24000, outputStereo: false };
 
@@ -599,6 +603,69 @@ async function runKanji(notion: Client, speakerName: string) {
   console.log(`\n${stop ? "中斷" : "完成"}：${done}/${pages.length} 個漢字，這次上傳 ${made} 個檔\n報告：${report}`);
 }
 
+// ── ビジネス講義的台詞（--biz）───────────────────────────
+
+/** 講義頁的 block → parseBizPage 的輸入（表格展開成 table_row、子 block 攤平） */
+async function bizBlocks(notion: Client, id: string): Promise<BizBlock[]> {
+  const out: BizBlock[] = [];
+  let cursor: string | undefined;
+  do {
+    const res = await retry("讀取講義頁", () => notion.blocks.children.list({ block_id: id, start_cursor: cursor, page_size: 100 }));
+    for (const b of res.results as Record<string, any>[]) {
+      if (b.type === "table") {
+        const rows = await retry("讀取表格", () => notion.blocks.children.list({ block_id: b.id, page_size: 100 }));
+        for (const r of rows.results as Record<string, any>[]) if (r.type === "table_row") out.push({ type: "table_row", text: "", cells: r.table_row.cells.map((c: { plain_text: string }[]) => c.map((x) => x.plain_text).join("")) });
+        continue;
+      }
+      out.push({ type: b.type, text: (b[b.type]?.rich_text ?? []).map((x: { plain_text: string }) => x.plain_text).join("") });
+      if (b.has_children && b.type !== "child_page" && b.type !== "child_database") out.push(...(await bizBlocks(notion, b.id)));
+    }
+    cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
+  } while (cursor);
+  return out;
+}
+
+/** 每句台詞（「漢字（かな）」照例句的方式比對讀音）產一個 b-內容雜湊-設定雜湊.mp3，放在講義頁的「發音檔」欄 */
+async function runBiz(notion: Client, speakerName: string) {
+  const dry = flag("dry-run");
+  const force = flag("force");
+  const sp = await findSpeaker(speakerName);
+  const gen = genHash({ rules: JA_AUDIO_RULES, speaker: [sp.name, sp.id], synth: SYNTH, table: FIXED_READINGS, sayAs: SAY_AS_JA, biz: 1 });
+  console.log(`語者：${sp.name}，講義設定雜湊 ${gen}${dry ? "，只比對不上傳" : ""}`);
+  const res = await retry("讀取ビジネス講義", () => notion.dataSources.query({ data_source_id: BIZ_DS, page_size: 100 }));
+  const rows: string[][] = [];
+  let made = 0;
+  for (const page of res.results.filter(isFullPage)) {
+    const name = `${selectProp(page, "教材")} ${numProp(page, "課") ?? ""} ${textProp(page, "標題")}`;
+    const lines = bizSpeechLines(parseBizPage(await bizBlocks(notion, page.id)));
+    const existing = filesProp(page, AUDIO_PROPERTY);
+    const targets = lines.map((text) => ({ text, name: audioFileName("b", bizLineHash(text), gen) }));
+    const wanted = new Set(targets.map((t) => t.name));
+    const uploads: { kind: AudioKind; name: string; id: string }[] = [];
+    try {
+      for (const [i, t] of targets.entries()) {
+        if (existing.some((f) => f.name === t.name) && !force) {
+          rows.push([name, t.text, "", "", "", "Notion 上已有、沒變（略過）"]);
+          continue;
+        }
+        const r = await makeSentence(bizSpeechText(t.text), sp, !dry);
+        rows.push([name, t.text, r.input, r.engine, r.done.verdict, dry ? "只比對" : "新產生"]);
+        const listen = join(OUT, "files", "ビジネス", safeName(name), `${String(i + 1).padStart(2, "0")}.mp3`);
+        if (r.wav) uploads.push({ kind: "b", name: t.name, id: await save(notion, r.wav, t.name, listen) });
+      }
+      if (!dry && (uploads.length || existing.some((f) => !wanted.has(f.name)))) await attach(notion, page.id, existing, wanted, uploads);
+      made += uploads.length;
+      console.log(`  ${name}：${targets.length} 句，上傳 ${uploads.length}`);
+    } catch (e) {
+      rows.push([name, "", "", "", e instanceof Error ? e.message : String(e), "錯誤（下次重跑會再試）"]);
+      console.error(`  ✗ ${name}：${e instanceof Error ? e.message : e}`);
+    }
+  }
+  const report = join(OUT, `report-biz-${stamp()}.csv`);
+  writeCsv(report, ["講義", "台詞", "送引擎的文字", "引擎讀音", "判定", "狀態"], rows);
+  console.log(`\n完成：這次上傳 ${made} 個檔\n報告：${report}`);
+}
+
 // ── 進入點 ───────────────────────────────────────────
 
 async function main() {
@@ -615,6 +682,11 @@ async function main() {
   const notion = token ? new Client({ auth: token }) : null;
   if (flag("voice-test")) return voiceTest(notion);
   if (!notion) die("沒有 NOTION_TOKEN（放在 study-hub 的 .env.local）");
+  if (flag("biz")) {
+    const sk = opt("speaker");
+    if (!sk) die(`要指定 --speaker（例如 ${VOICE_TEST_SPEAKERS.join("、")}）`);
+    return runBiz(notion, sk);
+  }
   if (flag("kanji")) {
     const sk = opt("speaker");
     if (!sk) die(`要指定 --speaker（例如 ${VOICE_TEST_SPEAKERS.join("、")}）`);
