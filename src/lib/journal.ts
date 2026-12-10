@@ -187,6 +187,19 @@ export function parseHealth(body: unknown, today: string): HealthPatch | string 
   return out;
 }
 
+/**
+ * 早上跑的捷徑（2026-12-10 起改成起床後跑：晚上 23:30 手機鎖著讀不到健康資料）：
+ * 沒帶日期、中午 12 點前送來的，睡眠＝昨晚的覺，寫今天；步數＝捷徑抓的昨天整天，寫昨天。
+ * 帶了 date 的照 date，不拆。
+ */
+export function splitMorningHealth(h: HealthPatch, hadDate: boolean, hour: number, yesterday: string): HealthPatch[] {
+  if (hadDate || hour >= 12 || h.steps === undefined) return [h];
+  const { steps, ...rest } = h;
+  const out: HealthPatch[] = [{ date: yesterday, steps }];
+  if (rest.sleep !== undefined) out.unshift(rest);
+  return out;
+}
+
 /** 寫了 Highlight 或 Lesson 就自動勾「寫日記」 */
 export function withAutoJournal(patch: JournalPatch, entry: JournalEntry): JournalPatch {
   const wrote = (patch.highlight ?? entry.highlight).trim() || (patch.lesson ?? entry.lesson).trim();

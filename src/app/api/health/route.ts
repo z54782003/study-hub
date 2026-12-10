@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { today } from "@/lib/data";
-import { parseHealth } from "@/lib/journal";
+import { parseHealth, splitMorningHealth } from "@/lib/journal";
+import { addDays } from "@/lib/dates";
+import { TZ } from "@/lib/config";
 import { saveHealth } from "@/lib/journalData";
 import { bearerOk } from "@/lib/bearer";
 
@@ -21,9 +23,16 @@ export async function POST(req: Request) {
     console.error("health 退回", parsed);
     return NextResponse.json({ error: parsed }, { status: 400 });
   }
+  const day = today();
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  const hadDate = Boolean(body && typeof body === "object" && (body as { date?: unknown }).date);
   try {
-    const e = await saveHealth(parsed);
-    return NextResponse.json({ ok: true, date: e.date, sleep: e.sleep, steps: e.steps, ...(parsed.warning ? { warning: parsed.warning } : {}) });
+    const saved = [];
+    for (const part of splitMorningHealth(parsed, hadDate, hour, addDays(day, -1))) {
+      const e = await saveHealth(part);
+      saved.push({ date: e.date, ...(part.sleep !== undefined ? { sleep: e.sleep } : {}), ...(part.steps !== undefined ? { steps: e.steps } : {}) });
+    }
+    return NextResponse.json({ ok: true, saved, ...(parsed.warning ? { warning: parsed.warning } : {}) });
   } catch (e) {
     console.error("health 寫入失敗", e);
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });

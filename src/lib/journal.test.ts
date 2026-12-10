@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyEntry, habitStreak, habitTotals, parseHealth, parseJournalPatch, withAutoJournal } from "./journal";
+import { emptyEntry, habitStreak, habitTotals, parseHealth, parseJournalPatch, splitMorningHealth, withAutoJournal } from "./journal";
 
 describe("parseJournalPatch", () => {
   it("合法的修改", () => {
@@ -103,5 +103,22 @@ describe("真實日期檢查", () => {
     expect(parseHealth({ date: "2026-02-30", sleep: 7 }, "2026-11-29")).not.toMatchObject({ date: "2026-02-30" });
     expect(typeof parseJournalPatch({ date: "2026-13-01", mood: null })).toBe("string");
     expect(typeof parseJournalPatch({ date: "2026-02-30" })).toBe("string");
+  });
+});
+
+describe("早上跑的捷徑", () => {
+  const h = { date: "2026-12-10", sleep: 6.9, steps: 8000 };
+  it("中午前沒帶日期：睡眠寫今天、步數寫昨天", () => {
+    expect(splitMorningHealth(h, false, 8, "2026-12-09")).toEqual([
+      { date: "2026-12-10", sleep: 6.9 },
+      { date: "2026-12-09", steps: 8000 },
+    ]);
+  });
+  it("帶了日期、或下午以後：照舊一筆", () => {
+    expect(splitMorningHealth(h, true, 8, "2026-12-09")).toEqual([h]);
+    expect(splitMorningHealth(h, false, 23, "2026-12-09")).toEqual([h]);
+  });
+  it("只有步數也照樣寫昨天", () => {
+    expect(splitMorningHealth({ date: "2026-12-10", steps: 10 }, false, 7, "2026-12-09")).toEqual([{ date: "2026-12-09", steps: 10 }]);
   });
 });
