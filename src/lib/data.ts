@@ -2071,50 +2071,21 @@ const cachedBizContent = unstable_cache(async (id: string, _edited: string): Pro
   revalidate: 86400,
 });
 
-/** 講義內容＋台詞音檔（key＝台詞）＋單字表的單字庫音檔（key＝單字） */
-export async function getBizLesson(lesson: BizLesson): Promise<{ content: BizContent; lineAudio: Record<string, AudioRef>; wordAudio: Record<string, AudioRef> }> {
+/** 講義內容＋台詞音檔（key＝台詞）＋單字卡（講義單字表的順序，從單字庫讀；有些字在できる日本語的課裡） */
+export async function getBizLesson(lesson: BizLesson): Promise<{ content: BizContent; lineAudio: Record<string, AudioRef>; cards: VocabItem[] }> {
   const content = await cachedBizContent(lesson.id, lesson.edited);
   const lineAudio = bizAudio(lesson.id, bizSpeechLines(content), lesson.files);
   const words = [...new Set(content.words.map((w) => w.word))];
-  const wordAudio: Record<string, AudioRef> = {};
-  if (words.length && !useMock())
-    await queryAll(DS.vocab, { and: [{ property: "語言", select: { equals: "🇯🇵 日文" } }, { or: words.map((w) => ({ property: "單字", title: { equals: w } })) }] } as never, undefined, 100)
-      .then((pages) => {
-        for (const p of pages) {
-          const a = vocabAudio(p).w;
-          if (a) wordAudio[text(p, "單字")] = a;
-        }
-      })
-      .catch((e) => console.warn("ビジネス單字音檔讀不到", e instanceof Error ? e.message : e));
-  return { content, lineAudio, wordAudio };
-}
-
-/** ビジネス記述：AI 批改，寫一筆作答紀錄（類型＝題庫，AI 評語開頭標「ビジネス記述」） */
-export async function gradeBizWriting(input: { lessonId: string; lesson: string; question: string; example: string; answer: string }) {
-  const g = await gradeWithAi({
-    question: `${input.lesson}・記述：${input.question}`,
-    reference: input.example || "（沒有範例，看是否回答題目）",
-    explanation: "",
-    answer: input.answer,
-    mode: "writing",
-  });
-  if (!useMock() && hasNotion())
-    await notion()
-      .pages.create({
-        parent: { type: "data_source_id", data_source_id: DS.attempts },
-        properties: {
-          題目: w.title(`${input.lesson}・記述：${input.question}`.slice(0, 200)),
-          日期: w.date(today()),
-          類型: w.select(KIND_LABEL.quiz),
-          語言: w.select("🇯🇵 日文"),
-          結果: w.select(g.correct ? "✅ 對" : "❌ 錯"),
-          批改方式: w.select("AI"),
-          我的答案: rich(input.answer),
-          正確答案: rich(g.suggestion || input.example),
-          "AI 評語": rich(`ビジネス記述：${g.feedback}`),
-          來源頁面: { url: `https://www.notion.so/${input.lessonId.replace(/-/g, "")}` },
-        } as never,
-      })
-      .catch((e) => console.error("作答紀錄寫入失敗", e));
-  return g;
+  let cards: VocabItem[] = [];
+  if (words.length && !useMock()) {
+    const found = await queryAll(
+      DS.vocab,
+      { and: [{ property: "語言", select: { equals: "🇯🇵 日文" } }, { or: words.map((w) => ({ property: "單字", title: { equals: w } })) }] } as never,
+      undefined,
+      100,
+    ).catch((e) => (console.warn("ビジネス單字卡讀不到", e instanceof Error ? e.message : e), [] as Page[]));
+    const byWord = new Map(found.map((p) => [text(p, "單字"), toVocab(p)]));
+    cards = words.flatMap((w) => byWord.get(w) ?? []);
+  }
+  return { content, lineAudio, cards };
 }

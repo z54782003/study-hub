@@ -1,19 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Ruby, WordRuby } from "@/components/Ruby";
+import { Ruby } from "@/components/Ruby";
 import { Speak } from "@/components/Speak";
 import { hasReadings } from "@/lib/furigana";
 import { bizSpeechText, type BizContent, type BizScene } from "@/lib/biz";
-import type { AudioRef } from "@/lib/types";
+import type { AudioRef, VocabItem } from "@/lib/types";
+import { LessonCards } from "@/app/ja/words/LessonCards";
 import type { TranscriptLine } from "@/lib/lessonAudio";
 
-type Tab = "lecture" | "words" | "roleplay" | "writing";
+type Tab = "lecture" | "words" | "roleplay";
 const TABS: { id: Tab; label: string }[] = [
   { id: "lecture", label: "講義" },
   { id: "words", label: "單字" },
   { id: "roleplay", label: "ロールプレイ" },
-  { id: "writing", label: "記述" },
 ];
 
 // 中文翻譯開關跟課文音檔共用（記在這台裝置）
@@ -81,97 +81,15 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function Writing({ w, lessonId, lessonName }: { w: BizContent["writings"][number]; lessonId: string; lessonName: string }) {
-  const [answer, setAnswer] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState<{ correct?: boolean; feedback?: string; suggestion?: string; error?: string } | null>(null);
-  const [showEx, setShowEx] = useState(false);
-  const question = [w.title, ...w.prompts].filter(Boolean).join("\n");
-  const submit = async () => {
-    setBusy(true);
-    setRes(null);
-    try {
-      const r = await fetch("/api/biz/grade", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ lessonId, lesson: lessonName, question, example: w.example ?? "", answer }),
-      });
-      setRes(await r.json());
-    } catch (e) {
-      setRes({ error: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <section className="card space-y-2 p-4">
-      {w.title && (
-        <h3 className="font-bold" lang="ja">
-          <Ruby text={w.title} />
-        </h3>
-      )}
-      {w.prompts.length > 0 && (
-        <ul className={`list-disc pl-5 text-[15px] ${leading(w.prompts)}`} lang="ja">
-          {w.prompts.map((p, i) => (
-            <li key={i}>
-              <Ruby text={p} />
-            </li>
-          ))}
-        </ul>
-      )}
-      <textarea
-        value={answer}
-        onChange={(e) => setAnswer(e.target.value)}
-        rows={4}
-        lang="ja"
-        placeholder="用日文寫寫看"
-        className="w-full rounded-xl border border-line bg-bg p-3 text-[15px]"
-      />
-      <div className="flex items-center gap-2">
-        <button type="button" disabled={busy || !answer.trim()} onClick={submit} className="btn-primary h-10 rounded-full px-5 text-sm font-bold disabled:opacity-40">
-          {busy ? "批改中…" : "送出批改"}
-        </button>
-        {w.example && (
-          <button type="button" onClick={() => setShowEx((v) => !v)} className="ml-auto text-sm font-semibold text-accent">
-            {showEx ? "收起範例" : "看範例"}
-          </button>
-        )}
-      </div>
-      {res?.error && <p className="text-sm text-bad">批改失敗：{res.error}</p>}
-      {res && !res.error && (
-        <div className="rounded-xl bg-card-2 p-3 text-sm">
-          <p className={`font-bold ${res.correct ? "text-ok" : "text-bad"}`}>{res.correct ? "✅ 可以" : "❌ 要再改"}</p>
-          {res.feedback && <p className="mt-1">{res.feedback}</p>}
-          {res.suggestion && (
-            <p className="mt-1 leading-relaxed" lang="ja">
-              <span className="text-muted">改寫：</span>
-              {res.suggestion}
-            </p>
-          )}
-        </div>
-      )}
-      {showEx && w.example && (
-        <div className={`rounded-xl border border-line p-3 text-[15px] whitespace-pre-line ${leading([w.example])}`} lang="ja">
-          <Ruby text={w.example} />
-        </div>
-      )}
-    </section>
-  );
-}
-
 export function BizView({
   content: c,
   lineAudio,
-  wordAudio,
-  lessonId,
-  lessonName,
+  cards,
   practiceHref,
 }: {
   content: BizContent;
   lineAudio: Record<string, AudioRef>;
-  wordAudio: Record<string, AudioRef>;
-  lessonId: string;
-  lessonName: string;
+  cards: VocabItem[];
   practiceHref: string | null;
 }) {
   const [tab, setTab] = useState<Tab>("lecture");
@@ -186,9 +104,8 @@ export function BizView({
   const hasZh = [...c.scripts.flatMap((s) => s.lines), ...c.roleplays.flatMap((r) => r.lines)].some((l) => l.zh);
   const count: Record<Tab, number> = {
     lecture: c.goals.length + c.scripts.length + c.patterns.length + c.drills.length + c.other.length,
-    words: c.words.length,
+    words: cards.length,
     roleplay: c.roleplays.length,
-    writing: c.writings.length,
   };
 
   return (
@@ -251,19 +168,7 @@ export function BizView({
         </div>
       )}
 
-      {tab === "words" && (
-        <ul className="card divide-y divide-line">
-          {c.words.map((w, i) => (
-            <li key={i} className="flex items-center gap-2 px-4 py-2">
-              <span className="text-lg leading-[2.2]" lang="ja">
-                <WordRuby word={w.word} reading={w.reading} />
-              </span>
-              <span className="min-w-0 flex-1 text-sm text-ink-2">{w.zh}</span>
-              <Speak text={w.reading || w.word} audio={wordAudio[w.word]} label={`念出「${w.word}」`} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {tab === "words" && <LessonCards groups={[{ title: "", words: cards }]} practice={null} sectionPractice={{}} />}
 
       {tab === "roleplay" && (
         <div className="space-y-4">
@@ -307,13 +212,6 @@ export function BizView({
         </div>
       )}
 
-      {tab === "writing" && (
-        <div className="space-y-4">
-          {c.writings.map((w, i) => (
-            <Writing key={i} w={w} lessonId={lessonId} lessonName={lessonName} />
-          ))}
-        </div>
-      )}
     </div>
   );
 }

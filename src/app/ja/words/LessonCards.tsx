@@ -40,7 +40,8 @@ export function LessonCards({
   lang = "ja",
 }: {
   groups: { title: string; words: VocabItem[] }[];
-  practice: string;
+  /** null＝沒有練習（ビジネス講義的單字卡） */
+  practice: string | null;
   /** 小節名稱 → 只練這一小節的網址 */
   sectionPractice: Record<string, string>;
   /** 英文單字卡也用這個元件：發音、lang 屬性、按鈕文字跟著換 */
@@ -61,7 +62,7 @@ export function LessonCards({
   const words = groups.flatMap((g) => g.words.map((w) => ({ ...w, section: g.title })));
   const practice = sec === null ? lessonPractice : (sectionPractice[sec] ?? lessonPractice);
   // 一回合只考一種：選擇題（選讀音／中文意思）或填空
-  const withMode = (m: "choice" | "fill") => `${practice}${practice.includes("?") ? "&" : "?"}qmode=${m}`;
+  const withMode = (m: "choice" | "fill") => (practice ? `${practice}${practice.includes("?") ? "&" : "?"}qmode=${m}` : "");
   const [i, setI] = useState(() => Math.max(0, words.findIndex((x) => x.id === params.get("w"))));
   const w = words[i];
   useEffect(() => {
@@ -147,7 +148,7 @@ export function LessonCards({
             ))}
           </div>
         </details>
-        <span className="shrink-0 text-sm font-semibold">
+        {practice && <span className="shrink-0 text-sm font-semibold">
           <span className="text-muted">{sec === null ? t.all : t.part}：</span>
           <Link href={withMode("choice")} className="text-accent">
             選擇
@@ -156,7 +157,7 @@ export function LessonCards({
           <Link href={withMode("fill")} className="text-accent">
             填空 ›
           </Link>
-        </span>
+        </span>}
       </div>
 
       <article
@@ -268,7 +269,7 @@ export function LessonCards({
             下一個
             <Icon name="chevron" stroke={2.2} />
           </button>
-        ) : (
+        ) : practice ? (
           <span className="grid grid-cols-2 gap-1.5">
             <Link href={withMode("choice")} className="flex h-12 items-center justify-center rounded-[14px] bg-accent text-sm font-bold text-on-accent">
               選擇題
@@ -277,6 +278,8 @@ export function LessonCards({
               填空
             </Link>
           </span>
+        ) : (
+          <span />
         )}
       </div>
     </div>

@@ -80,9 +80,7 @@ export default async function BizPage({ searchParams }: { searchParams: Promise<
               key={lesson.id}
               content={data.content}
               lineAudio={data.lineAudio}
-              wordAudio={data.wordAudio}
-              lessonId={lesson.id}
-              lessonName={`${book === "入門編" ? "入門編 " : "ビジネス "}${bizLessonLabel(lesson.book, lesson.n)}`}
+              cards={data.cards}
               practiceHref={book === "初中級" ? `/review/session?src=bank&biz=${lesson.n}` : null}
             />
           ) : null}
