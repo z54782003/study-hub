@@ -256,7 +256,7 @@ export function BizView({
       localStorage.setItem(ZH_KEY, v ? "0" : "1");
       return !v;
     });
-  const hasZh = [...c.scripts.flatMap((s) => s.lines), ...c.roleplays.flatMap((r) => r.lines)].some((l) => l.zh) || [...c.roleplayIntro, ...c.roleplays.flatMap((r) => r.prompts)].some((t) => t.includes("｜"));
+  const hasZh = [...c.scripts.flatMap((s) => s.lines), ...c.roleplays.flatMap((r) => r.lines)].some((l) => l.zh) || [...c.roleplayIntro, ...c.roleplays.flatMap((r) => r.prompts), ...c.other].some((t) => t.includes("｜"));
   const reviewDrills = c.drills.filter((d) => isReviewDrill(d) && !isDiscussionDrill(d));
   const lecture = lectureItems(c);
   const hasAnswers = c.drills.some((d) => d.items.some((it) => it.a));
@@ -304,11 +304,20 @@ export function BizView({
             ) : (
               <SceneCard key={i} title={x.title}>
                 <div className={`space-y-2 text-[15px] ${leading(x.lines)}`} lang="ja">
-                  {x.lines.map((t, j) => (
-                    <p key={j}>
-                      <Ruby text={t} />
-                    </p>
-                  ))}
+                  {x.lines.map((t, j) => {
+                    // 讀物每段「日文｜中文」，中文跟翻譯開關
+                    const [ja, tr] = t.split("｜");
+                    return (
+                      <p key={j}>
+                        <Ruby text={ja} />
+                        {zh && tr && (
+                          <span className="mt-0.5 block text-[13px] leading-snug text-muted" lang="zh-Hant">
+                            {tr.trim()}
+                          </span>
+                        )}
+                      </p>
+                    );
+                  })}
                 </div>
               </SceneCard>
             ),
