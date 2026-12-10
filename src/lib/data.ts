@@ -2073,8 +2073,11 @@ const cachedBizContent = unstable_cache(async (id: string, _edited: string): Pro
 
 /** 講義內容＋台詞音檔（key＝台詞）＋單字卡（講義單字表的順序，從單字庫讀；有些字在できる日本語的課裡） */
 export async function getBizLesson(lesson: BizLesson): Promise<{ content: BizContent; lineAudio: Record<string, AudioRef>; cards: VocabItem[] }> {
-  const content = await cachedBizContent(lesson.id, lesson.edited);
-  const lineAudio = bizAudio(lesson.id, bizSpeechLines(content), lesson.files);
+  // 列表快取 10 分鐘，編輯時間另外即時讀：Notion 改了講義打開就看得到（2026-12-10 使用者補了一句沒更新）
+  const fresh = await getPage(lesson.id).catch(() => null);
+  const content = await cachedBizContent(lesson.id, fresh?.last_edited_time ?? lesson.edited);
+  const audioFiles = fresh ? files(fresh, AUDIO_PROPERTY) : lesson.files;
+  const lineAudio = bizAudio(lesson.id, bizSpeechLines(content), audioFiles);
   const words = [...new Set(content.words.map((w) => w.word))];
   let cards: VocabItem[] = [];
   if (words.length && !useMock()) {

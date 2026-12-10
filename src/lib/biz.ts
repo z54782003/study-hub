@@ -174,11 +174,18 @@ export function lectureItems(c: BizContent): BizLectureItem[] {
   const keyed: { key: number; item: BizLectureItem }[] = [];
   const drills = c.drills.filter((d) => !isReviewDrill(d) && !isDiscussionDrill(d));
   drills.forEach((d, i) => keyed.push({ key: (pageOf(d.title) ?? 0) * 100 + i, item: { kind: "drill", drill: d } }));
-  c.scripts.forEach((s, i) => {
-    const n = /スクリプト\s*(\d+)/.exec(s.title ?? "")?.[1];
-    const first = n ? keyed.find((k) => k.item.kind === "drill" && new RegExp(`授業用教材\\s*${n}\\s*[-.－]`).test(k.item.drill.title)) : undefined;
+  c.scripts.forEach((s0, i) => {
+    // 標題可以指定位置：「聴解用スクリプト2（p.15）｜1-③の前」（App 不顯示「｜…の前」）
+    const [title, before] = (s0.title ?? "").split(/｜(.+)の前$/);
+    const s = { ...s0, title: s0.title ? title.trim() : null };
+    const n = /スクリプト\s*(\d+)/.exec(title)?.[1];
+    const first = before
+      ? keyed.find((k) => k.item.kind === "drill" && k.item.drill.title.includes(before.trim()))
+      : n
+        ? keyed.find((k) => k.item.kind === "drill" && new RegExp(`授業用教材\\s*${n}\\s*[-.－]`).test(k.item.drill.title))
+        : undefined;
     // 同一題組前面可能有好幾段，用小數排在題組前
-    const key = first ? first.key - 0.5 + i * 0.01 : (pageOf(s.title ?? "") ?? 0) * 100 - 50 + i * 0.01;
+    const key = first ? first.key - 0.5 + i * 0.01 : (pageOf(title) ?? 0) * 100 - 50 + i * 0.01;
     keyed.push({ key, item: { kind: "script", scene: s } });
   });
   if (c.other[0]?.includes("読み物")) {

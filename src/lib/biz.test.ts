@@ -106,6 +106,21 @@ describe("lectureItems", () => {
   });
 });
 
+describe("lectureItems placement marker", () => {
+  it("honours ｜…の前 in the script title", async () => {
+    const { lectureItems } = await import("./biz");
+    const drill = (t: string) => ({ title: t, items: [{ q: "（　）a", a: "○" }] });
+    const items = lectureItems({
+      goals: [], words: [], patterns: [], bizNotes: [], roleplays: [], writings: [], other: [],
+      scripts: [{ title: "聴解用スクリプト1（p.14）", lines: [] }, { title: "聴解用スクリプト2（p.15）｜1-③の前", lines: [] }],
+      drills: [drill("p.11 授業用教材 1-①"), drill("p.11 授業用教材 1-②"), drill("p.11 授業用教材 1-③")],
+    });
+    expect(items.map((x) => (x.kind === "script" ? x.scene.title : x.kind === "drill" ? x.drill.title : x.title))).toEqual([
+      "聴解用スクリプト1（p.14）", "p.11 授業用教材 1-①", "p.11 授業用教材 1-②", "聴解用スクリプト2（p.15）", "p.11 授業用教材 1-③",
+    ]);
+  });
+});
+
 describe("fillBlanks", () => {
   it("fills blanks in order", async () => {
     const { fillBlanks } = await import("./biz");

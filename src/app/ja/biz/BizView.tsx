@@ -50,15 +50,20 @@ function Lines({ lines, zh, audio }: { lines: TranscriptLine[]; zh: boolean; aud
   );
 }
 
+/** 對話、讀物：點標題收起／展開（對話很長） */
 function SceneCard({ title, children }: { title: string | null; children: React.ReactNode }) {
+  const [open, setOpen] = useState(true);
   return (
     <section className="card p-4">
       {title && (
-        <h4 className="mb-1 text-sm font-bold text-muted" lang="ja">
-          <Ruby text={title} />
-        </h4>
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mb-1 flex w-full items-center justify-between gap-2 text-left">
+          <h4 className="text-sm font-bold text-muted" lang="ja">
+            <Ruby text={title} />
+          </h4>
+          <span className="shrink-0 text-xs font-semibold text-accent">{open ? "收起 ▲" : "展開 ▼"}</span>
+        </button>
       )}
-      {children}
+      {open && children}
     </section>
   );
 }
