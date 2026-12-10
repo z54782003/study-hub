@@ -47,7 +47,41 @@ export function AudioPlayer({
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(NaN);
   const id = useId();
-  useEffect(() => onOtherPlay(id, () => ref.current?.pause()), [id]);
+  useEffect(
+    () =>
+      onOtherPlay(id, () => {
+        wantPlay.current = false;
+        ref.current?.pause();
+      }),
+    [id],
+  );
+  // 自家轉址的音檔（/api/lesson-audio/A08）：瀏覽器轉址後會一直用 Notion 的網址，一小時後失效，
+  // 之後暫停再播、拖進度就讀不到、沒聲音。讀取失敗時重新走一次轉址，從原本的秒數接著播。
+  const [cur, setCur] = useState(src);
+  const retries = useRef(0);
+  const wantPlay = useRef(!!autoPlay);
+  const lastT = useRef(0);
+  const resume = useRef<{ t: number; play: boolean } | null>(null);
+  useEffect(() => {
+    setCur(src);
+    retries.current = 0;
+    lastT.current = 0;
+    resume.current = null;
+  }, [src]);
+  const recover = () => {
+    const a = ref.current;
+    if (!a || !src.startsWith("/") || resume.current || retries.current >= 2) return;
+    retries.current++;
+    resume.current = { t: lastT.current, play: wantPlay.current };
+    setCur(`${src}${src.includes("?") ? "&" : "?"}r=${Date.now()}`);
+  };
+  const play = (a: HTMLAudioElement) => {
+    wantPlay.current = true;
+    a.play().catch((e: unknown) => {
+      // 使用者沒點過、瀏覽器擋自動播放不算讀取失敗
+      if (!(e instanceof DOMException && e.name === "NotAllowedError")) recover();
+    });
+  };
   const pick = (r: number) => {
     setRate(r);
     if (ref.current) ref.current.playbackRate = r;
@@ -55,8 +89,11 @@ export function AudioPlayer({
   const toggle = () => {
     const a = ref.current;
     if (!a) return;
-    if (a.paused) void a.play();
-    else a.pause();
+    if (a.paused) play(a);
+    else {
+      wantPlay.current = false;
+      a.pause();
+    }
   };
   const skip = (d: number) => {
     const a = ref.current;
@@ -77,17 +114,39 @@ export function AudioPlayer({
   const audio = (
     <audio
       ref={ref}
-      src={src}
+      src={cur}
       preload="metadata"
-      autoPlay={autoPlay}
+      autoPlay={autoPlay && cur === src}
       onPlay={(e) => {
         e.currentTarget.playbackRate = rate;
+        wantPlay.current = true;
         setPlaying(true);
         announcePlay(id);
       }}
+      onPlaying={() => {
+        retries.current = 0;
+      }}
       onPause={() => setPlaying(false)}
-      onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-      onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+      onEnded={() => {
+        wantPlay.current = false;
+      }}
+      onError={recover}
+      onTimeUpdate={(e) => {
+        const a = e.currentTarget;
+        if (resume.current || a.readyState === 0) return;
+        lastT.current = a.currentTime;
+        setTime(a.currentTime);
+      }}
+      onLoadedMetadata={(e) => {
+        const a = e.currentTarget;
+        setDuration(a.duration);
+        const r = resume.current;
+        if (!r) return;
+        resume.current = null;
+        a.currentTime = r.t;
+        a.playbackRate = rate;
+        if (r.play) play(a);
+      }}
     />
   );
   const seek = (
