@@ -153,3 +153,59 @@ export const bizSpeechText = (text: string) => text.replace(/[〇○]/g, "まる
 export const isReviewDrill = (d: BizDrill) => d.title.includes("復習");
 /** 沒有答案的題組（討論題、自由發表）收進「討論・參考」 */
 export const isDiscussionDrill = (d: BizDrill) => !d.items.some((it) => it.a);
+
+// ── 講義分頁照講義頁數排 ──
+export type BizLectureItem =
+  | { kind: "script"; scene: BizScene }
+  | { kind: "drill"; drill: BizDrill }
+  | { kind: "reading"; title: string; lines: string[] };
+
+const pageOf = (s: string) => {
+  const m = /p\.\s*(\d+)/.exec(s);
+  return m ? Number(m[1]) : null;
+};
+
+/**
+ * 授業用教材＋聴解スクリプト＋讀物，照講義的順序排：
+ * 聴解スクリプトN（印在講義最後）放在「授業用教材 N-①」那組題前面；讀物（「其他」第一行含「読み物」）照它的頁數；
+ * 其他參考資料和沒有答案的討論題不顯示（2026-12-10 使用者說沒重點）。
+ */
+export function lectureItems(c: BizContent): BizLectureItem[] {
+  const keyed: { key: number; item: BizLectureItem }[] = [];
+  const drills = c.drills.filter((d) => !isReviewDrill(d) && !isDiscussionDrill(d));
+  drills.forEach((d, i) => keyed.push({ key: (pageOf(d.title) ?? 0) * 100 + i, item: { kind: "drill", drill: d } }));
+  c.scripts.forEach((s, i) => {
+    const n = /スクリプト\s*(\d+)/.exec(s.title ?? "")?.[1];
+    const first = n ? keyed.find((k) => k.item.kind === "drill" && new RegExp(`授業用教材\\s*${n}\\s*[-.－]`).test(k.item.drill.title)) : undefined;
+    // 同一題組前面可能有好幾段，用小數排在題組前
+    const key = first ? first.key - 0.5 + i * 0.01 : (pageOf(s.title ?? "") ?? 0) * 100 - 50 + i * 0.01;
+    keyed.push({ key, item: { kind: "script", scene: s } });
+  });
+  if (c.other[0]?.includes("読み物")) {
+    keyed.push({ key: (pageOf(c.other[0]) ?? 0) * 100 - 10, item: { kind: "reading", title: c.other[0], lines: c.other.slice(1) } });
+  }
+  return keyed.sort((a, b) => a.key - b.key).map((k) => k.item);
+}
+
+// ── 答案填進題目的空格 ──
+export type BlankPart = { text: string } | { blank: string; fill: string | null };
+const BLANK = /（[\s　]*）|\([\s　]*\)|＿{2,}|_{3,}|［[^］]*］/g;
+
+/**
+ * 題目切成文字和空格（（　）、＿＿＿、［漢字］），答案照「／」分好依序填進去。
+ * 空格數和答案數對不上（或沒空格）時 rest＝整個答案，顯示在題目後面。
+ */
+export function fillBlanks(q: string, a: string | null): { parts: BlankPart[]; rest: string | null } {
+  const blanks = [...q.matchAll(BLANK)];
+  const answers = a ? a.split("／").map((x) => x.trim()) : [];
+  const ok = a !== null && blanks.length > 0 && blanks.length === answers.length;
+  const parts: BlankPart[] = [];
+  let at = 0;
+  blanks.forEach((m, i) => {
+    if (m.index! > at) parts.push({ text: q.slice(at, m.index) });
+    parts.push({ blank: m[0], fill: ok ? answers[i] : null });
+    at = m.index! + m[0].length;
+  });
+  if (at < q.length) parts.push({ text: q.slice(at) });
+  return { parts, rest: ok ? null : a };
+}

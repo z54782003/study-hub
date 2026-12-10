@@ -88,3 +88,37 @@ describe("bizSpeechText", () => {
     expect(bizSpeechText("〇〇と申します。△か月前に□□から")).toBe("まるまると申します。さんかくか月前にしかくしかくから");
   });
 });
+
+describe("lectureItems", () => {
+  it("puts each listening script before its drill group and orders by page", async () => {
+    const { lectureItems } = await import("./biz");
+    const scene = (t: string) => ({ title: t, lines: [] });
+    const drill = (t: string) => ({ title: t, items: [{ q: "（　）a", a: "○" }] });
+    const items = lectureItems({
+      goals: [], words: [], patterns: [], bizNotes: [], roleplays: [], writings: [],
+      scripts: [scene("聴解用スクリプト1（p.7）"), scene("聴解用スクリプト2（p.8）")],
+      drills: [drill("p.4 授業用教材 1-①"), drill("p.4 授業用教材 1-②"), drill("p.4 授業用教材 2-①"), drill("p.5 3."), drill("p.6 復習用教材 1."), { title: "p.5 討論", items: [{ q: "どう？", a: null }] }],
+      other: ["会社のルール（p.19 読み物）", "本文"],
+    });
+    expect(items.map((x) => (x.kind === "script" ? x.scene.title : x.kind === "drill" ? x.drill.title : x.title))).toEqual([
+      "聴解用スクリプト1（p.7）", "p.4 授業用教材 1-①", "p.4 授業用教材 1-②", "聴解用スクリプト2（p.8）", "p.4 授業用教材 2-①", "p.5 3.", "会社のルール（p.19 読み物）",
+    ]);
+  });
+});
+
+describe("fillBlanks", () => {
+  it("fills blanks in order", async () => {
+    const { fillBlanks } = await import("./biz");
+    expect(fillBlanks("（　）社食は安い", "×")).toEqual({ parts: [{ blank: "（　）", fill: "×" }, { text: "社食は安い" }], rest: null });
+    expect(fillBlanks("ええと、＿＿＿、30分（　）？", "今週／時間ある").parts.filter((p) => "blank" in p)).toEqual([
+      { blank: "＿＿＿", fill: "今週" },
+      { blank: "（　）", fill: "時間ある" },
+    ]);
+    expect(fillBlanks("わたしは［社員］です。", "社員（しゃいん）").parts[1]).toEqual({ blank: "［社員］", fill: "社員（しゃいん）" });
+    // 讀音括號不是空格
+    expect(fillBlanks("日本語（にほんご）（　）試験", "能力（のうりょく）").parts).toEqual([
+      { text: "日本語（にほんご）" }, { blank: "（　）", fill: "能力（のうりょく）" }, { text: "試験" },
+    ]);
+    expect(fillBlanks("在留資格", "在留資格（ざいりゅうしかく）")).toEqual({ parts: [{ text: "在留資格" }], rest: "在留資格（ざいりゅうしかく）" });
+  });
+});

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ExplanationText, Ruby } from "@/components/Ruby";
 import { Speak } from "@/components/Speak";
 import { hasReadings } from "@/lib/furigana";
-import { bizSpeechText, isDiscussionDrill, isReviewDrill, type BizContent, type BizDrill, type BizScene } from "@/lib/biz";
+import { bizSpeechText, fillBlanks, isDiscussionDrill, isReviewDrill, lectureItems, type BizContent, type BizDrill } from "@/lib/biz";
 import type { AudioRef, VocabItem } from "@/lib/types";
 import { LessonCards } from "@/app/ja/words/LessonCards";
 import type { TranscriptLine } from "@/lib/lessonAudio";
@@ -50,20 +50,16 @@ function Lines({ lines, zh, audio }: { lines: TranscriptLine[]; zh: boolean; aud
   );
 }
 
-function Scenes({ scenes, zh, audio }: { scenes: BizScene[]; zh: boolean; audio: Record<string, AudioRef> }) {
+function SceneCard({ title, children }: { title: string | null; children: React.ReactNode }) {
   return (
-    <div className="space-y-4">
-      {scenes.map((s, i) => (
-        <section key={i} className="card p-4">
-          {s.title && (
-            <h4 className="mb-1 text-sm font-bold text-muted" lang="ja">
-              <Ruby text={s.title} />
-            </h4>
-          )}
-          <Lines lines={s.lines} zh={zh} audio={audio} />
-        </section>
-      ))}
-    </div>
+    <section className="card p-4">
+      {title && (
+        <h4 className="mb-1 text-sm font-bold text-muted" lang="ja">
+          <Ruby text={title} />
+        </h4>
+      )}
+      {children}
+    </section>
   );
 }
 
@@ -83,49 +79,98 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function Drills({ drills, showAll }: { drills: BizDrill[]; showAll: boolean }) {
+function DrillItem({ q, a, note, open, onToggle }: BizDrill["items"][number] & { open: boolean; onToggle: () => void }) {
+  const { parts, rest } = fillBlanks(q, a);
+  const fillCls = "mx-0.5 rounded bg-accent-soft px-1 font-bold text-accent";
   return (
-    <>
-      {drills.map((d, i) => (
-        <section key={i} className="card p-4">
-          {d.title && (
-            <h3 className="mb-1 font-bold" lang="ja">
-              <Ruby text={d.title} />
-            </h3>
-          )}
-          <ol className={`space-y-1 text-[15px] ${leading(d.items.map((x) => x.q))}`} lang="ja">
-            {d.items.map((it, j) => {
-              const answer = it.a && (
-                <>
-                  <span className="ml-1 font-bold text-accent">
-                    <Ruby text={it.a} />
-                  </span>
-                  {it.note && (
-                    <span className={`mt-1 block rounded-lg bg-card-2 px-3 py-2 text-sm text-ink-2 ${hasReadings(it.note) ? "leading-[2.4]" : "leading-relaxed"}`} lang="zh-Hant">
-                      <ExplanationText text={it.note} />
-                    </span>
-                  )}
-                </>
-              );
-              return (
-                <li key={j}>
-                  <Ruby text={it.q} />
-                  {answer &&
-                    (showAll ? (
-                      answer
-                    ) : (
-                      <details className="inline">
-                        <summary className="ml-2 inline cursor-pointer text-sm font-semibold text-accent">答案</summary>
-                        {answer}
-                      </details>
-                    ))}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      ))}
-    </>
+    <li>
+      <button type="button" onClick={a ? onToggle : undefined} className={`text-left ${a ? "cursor-pointer" : "cursor-default"}`} aria-expanded={a ? open : undefined}>
+        {parts.map((p, i) =>
+          "text" in p ? (
+            <Ruby key={i} text={p.text} />
+          ) : open && p.fill ? (
+            // 答案直接填進（　）［　］裡
+            p.blank.startsWith("［") ? (
+              <span key={i}>
+                ［<span className={fillCls}><Ruby text={p.fill} /></span>］
+              </span>
+            ) : p.blank.startsWith("（") || p.blank.startsWith("(") ? (
+              <span key={i}>
+                （<span className={fillCls}><Ruby text={p.fill} /></span>）
+              </span>
+            ) : (
+              <span key={i} className={`${fillCls} underline underline-offset-4`}>
+                <Ruby text={p.fill} />
+              </span>
+            )
+          ) : (
+            <span key={i} className={a ? "text-accent" : ""}>
+              <Ruby text={p.blank} />
+            </span>
+          ),
+        )}
+        {open && rest && (
+          <span className={`ml-1 ${fillCls}`}>
+            <Ruby text={rest} />
+          </span>
+        )}
+      </button>
+      {open && note && (
+        <span className={`mt-1 block rounded-lg bg-card-2 px-3 py-2 text-sm text-ink-2 ${hasReadings(note) ? "leading-[2.4]" : "leading-relaxed"}`} lang="zh-Hant">
+          <ExplanationText text={note} />
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** 點題目顯示／收起這題的答案；「答案」開關一次全開 */
+function DrillCard({ drill: d, showAll }: { drill: BizDrill; showAll: boolean }) {
+  const [opened, setOpened] = useState<Set<number>>(new Set());
+  useEffect(() => setOpened(new Set()), [showAll]);
+  return (
+    <section className="card p-4">
+      {d.title && (
+        <h3 className="mb-1 font-bold" lang="ja">
+          <Ruby text={d.title} />
+        </h3>
+      )}
+      <ol className={`space-y-1.5 text-[15px] ${leading(d.items.map((x) => x.q))}`} lang="ja">
+        {d.items.map((it, j) => (
+          <DrillItem
+            key={j}
+            {...it}
+            open={showAll !== opened.has(j)}
+            onToggle={() =>
+              setOpened((s) => {
+                const n = new Set(s);
+                if (n.has(j)) n.delete(j);
+                else n.add(j);
+                return n;
+              })
+            }
+          />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** 開關：小圓角膠囊＋滑動開關 */
+function Toggle({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={onClick}
+      className={`flex h-8 items-center gap-2 rounded-full border px-3 text-[13px] font-semibold transition-colors ${on ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2"}`}
+    >
+      {label}
+      <span className={`relative h-4 w-7 rounded-full transition-colors ${on ? "bg-accent" : "bg-line"}`}>
+        <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all ${on ? "left-3.5" : "left-0.5"}`} />
+      </span>
+    </button>
   );
 }
 
@@ -159,14 +204,12 @@ export function BizView({
       return !v;
     });
   const hasZh = [...c.scripts.flatMap((s) => s.lines), ...c.roleplays.flatMap((r) => r.lines)].some((l) => l.zh);
-  const classDrills = c.drills.filter((d) => !isReviewDrill(d) && !isDiscussionDrill(d));
   const reviewDrills = c.drills.filter((d) => isReviewDrill(d) && !isDiscussionDrill(d));
-  // 沒答案的討論題和「其他」（參考資料）合在一起、收起來
-  const extra = c.drills.filter(isDiscussionDrill);
+  const lecture = lectureItems(c);
   const hasAnswers = c.drills.some((d) => d.items.some((it) => it.a));
   const count: Record<Tab, number> = {
     words: cards.length,
-    lecture: c.goals.length + c.scripts.length + c.patterns.length + classDrills.length + c.bizNotes.length + extra.length + c.other.length,
+    lecture: c.goals.length + lecture.length + c.patterns.length + c.bizNotes.length,
     review: reviewDrills.length,
     roleplay: c.roleplays.length,
   };
@@ -186,25 +229,37 @@ export function BizView({
             {t.label}
           </button>
         ))}
-        <span className="ml-auto flex gap-3">
-          {hasAnswers && (tab === "lecture" || tab === "review") && (
-            <button type="button" onClick={() => setShowAll((v) => !v)} className="text-sm font-semibold text-accent">
-              答案 {showAll ? "關" : "開"}
-            </button>
-          )}
-          {hasZh && tab !== "words" && (
-            <button type="button" onClick={toggleZh} className="text-sm font-semibold text-accent">
-              中文翻譯 {zh ? "關" : "開"}
-            </button>
-          )}
-        </span>
       </div>
+
+      {((hasAnswers && (tab === "lecture" || tab === "review")) || (hasZh && (tab === "lecture" || tab === "roleplay"))) && (
+        <div className="mb-3 flex justify-end gap-2">
+          {hasAnswers && (tab === "lecture" || tab === "review") && <Toggle label="答案" on={showAll} onClick={() => setShowAll((v) => !v)} />}
+          {hasZh && (tab === "lecture" || tab === "roleplay") && <Toggle label="中文翻譯" on={zh} onClick={toggleZh} />}
+        </div>
+      )}
 
       {tab === "lecture" && (
         <div className="space-y-4">
           <List title="🎯 目標" items={c.goals} />
-          {c.scripts.length > 0 && <Scenes scenes={c.scripts} zh={zh} audio={lineAudio} />}
-          <Drills drills={classDrills} showAll={showAll} />
+          {lecture.map((x, i) =>
+            x.kind === "script" ? (
+              <SceneCard key={i} title={x.scene.title}>
+                <Lines lines={x.scene.lines} zh={zh} audio={lineAudio} />
+              </SceneCard>
+            ) : x.kind === "drill" ? (
+              <DrillCard key={i} drill={x.drill} showAll={showAll} />
+            ) : (
+              <SceneCard key={i} title={x.title}>
+                <div className={`space-y-2 text-[15px] ${leading(x.lines)}`} lang="ja">
+                  {x.lines.map((t, j) => (
+                    <p key={j}>
+                      <Ruby text={t} />
+                    </p>
+                  ))}
+                </div>
+              </SceneCard>
+            ),
+          )}
           {c.bizNotes.length > 0 && (
             <section className="card border-l-4 border-accent p-4">
               <h3 className="mb-1 font-bold">💼 ビジネス重點</h3>
@@ -218,45 +273,15 @@ export function BizView({
             </section>
           )}
           <List title="重點句型" items={c.patterns} />
-          {(extra.length > 0 || c.other.length > 0) && (
-            <details className="card p-4">
-              <summary className="cursor-pointer font-bold text-muted">討論・參考資料</summary>
-              <div className="mt-3 space-y-4">
-                {extra.map((d, i) => (
-                  <div key={i}>
-                    {d.title && (
-                      <h4 className="mb-1 text-sm font-bold" lang="ja">
-                        <Ruby text={d.title} />
-                      </h4>
-                    )}
-                    <ul className={`list-disc pl-5 text-[15px] ${leading(d.items.map((x) => x.q))}`} lang="ja">
-                      {d.items.map((it, j) => (
-                        <li key={j}>
-                          <Ruby text={it.q} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-                {c.other.length > 0 && (
-                  <ul className={`list-disc pl-5 text-[15px] ${leading(c.other)}`} lang="ja">
-                    {c.other.map((t, i) => (
-                      <li key={i}>
-                        <Ruby text={t} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </details>
-          )}
           {practiceHref && !reviewDrills.length && <PracticeLink href={practiceHref} />}
         </div>
       )}
 
       {tab === "review" && (
         <div className="space-y-4">
-          <Drills drills={reviewDrills} showAll={showAll} />
+          {reviewDrills.map((d, i) => (
+            <DrillCard key={i} drill={d} showAll={showAll} />
+          ))}
           {practiceHref && <PracticeLink href={practiceHref} />}
         </div>
       )}

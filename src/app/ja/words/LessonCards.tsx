@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { preloadAudio, Speak, vocabAudioRefs } from "@/components/Speak";
 import { keepWordJa, speakableJa } from "@/lib/speech";
@@ -74,8 +74,18 @@ export function LessonCards({
   const go = (k: number) => setI(Math.max(0, Math.min(words.length - 1, k)));
   // 左右滑（只接受手指）、鍵盤 ← → 換卡
   const swipe = useCardSwipe(() => go(i - 1), () => go(i + 1));
+  // 換卡時卡片上緣跑到畫面外才捲回卡片上緣（以前一律捲到頁首；卡片上面有標題的頁面會跳上去）
+  const rootRef = useRef<HTMLDivElement>(null);
+  const firstCard = useRef(true);
   useEffect(() => {
-    window.scrollTo({ top: 0 });
+    if (firstCard.current) {
+      firstCard.current = false;
+      return;
+    }
+    const el = rootRef.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top;
+    if (top < 0) window.scrollTo({ top: window.scrollY + top - 8 });
   }, [i]);
   // 這張和下一張卡的發音檔先在背景下載，點喇叭就能馬上播
   useEffect(() => {
@@ -92,7 +102,7 @@ export function LessonCards({
   const named = all.filter((g) => g.title);
 
   return (
-    <div className="pb-24">
+    <div ref={rootRef} className="pb-24">
       {named.length > 1 && (
         <div className="-mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1" role="tablist" aria-label={t.tabs}>
           {[null, ...named.map((g) => g.title)].map((t) => {
