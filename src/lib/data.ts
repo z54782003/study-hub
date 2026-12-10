@@ -16,7 +16,7 @@ import { VOA_BASE, VOA_FEEDS, parseVoaArticle, parseVoaFeed, type VoaArticle, ty
 import { TADOKU_URL, parseTadoku, parseTadokuBook, type TadokuBook, type TadokuDetail } from "./tadoku";
 import { audioKey, lessonRows, lessonTitle, parseIndexPage, parseTranscript, type AudioRow, type IndexBlock, type TranscriptPart } from "./lessonAudio";
 import { noteCallouts, parseNoteGrammar, type GrammarPoint, type NoteBlock, type NoteCallout, type Seg } from "./noteGrammar";
-import { EN_OTHER, EN_TOPICS, LESSON_COUNT, LEVELS } from "./reviewSource";
+import { EN_OTHER, EN_TOPICS, LESSON_COUNT, LEVELS, noteBizLessons } from "./reviewSource";
 import { findChildPages } from "./childPages";
 import { byRank, cleanQuery, matchingExamples, vocabCardHref } from "./lookup";
 import { bookOf, lessonNo, parseAnswers, type Book, type SpeakingSet } from "./speaking";
@@ -366,7 +366,7 @@ async function bankQuiz(s: Extract<ReviewSource, { src: "bank" }>): Promise<Quiz
   const and: object[] = [];
   if (s.biz) {
     and.push({ property: "備註", rich_text: { contains: "ビジネス" } });
-    // 「2課」也會對到「12課」，ビジネス講義目前只到 9 課，先不管
+    // Notion 只能 contains：「2課」也會對到「12課」，讀回來再用 noteBizLessons 精確過濾
     if (s.biz.length) and.push({ or: s.biz.map((n) => ({ property: "備註", rich_text: { contains: `${n}課` } })) });
   } else if (s.lessons.length) {
     const ids = await lessonNoteIds(s.level, s.lessons);
@@ -381,7 +381,8 @@ async function bankQuiz(s: Extract<ReviewSource, { src: "bank" }>): Promise<Quiz
         { property: "上次結果", select: { is_empty: true } },
       ],
     });
-  const pages = await queryAll(DS.quiz, and.length ? ({ and } as never) : undefined, undefined, 400);
+  let pages = await queryAll(DS.quiz, and.length ? ({ and } as never) : undefined, undefined, 400);
+  if (s.biz?.length) pages = pages.filter((p) => noteBizLessons(text(p, "備註")).some((n) => s.biz!.includes(n)));
   // 錯過的優先，其餘隨機
   const items = shuffle(pages.map(toQuiz));
   const rank = (q: QuizItem) => (q.lastResult === "❌ 錯" ? 0 : q.lastResult === "✅ 對" ? 2 : 1);

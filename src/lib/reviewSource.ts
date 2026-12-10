@@ -136,6 +136,13 @@ export function examBizLessons(scope: string): number[] | null {
   return m ? bizLessons(m[1].split("・").join(",")) : [];
 }
 
+/** 題庫「備註」裡寫的ビジネス課號：「ビジネス 2課」「ビジネス 2・7課」→ [2]／[2,7]（12課 不會被當成 2課） */
+export function noteBizLessons(note: string): number[] {
+  const out = new Set<number>();
+  for (const m of note.matchAll(/ビジネス[^0-9０-９課]*([\d・]+)\s*課/g)) for (const n of m[1].split("・")) if (n) out.add(Number(n));
+  return [...out].sort((a, b) => a - b);
+}
+
 /** 「HSJⅡ 1・2章」「HSJⅠ 8・9章」→ 漢字庫的章名 */
 export function examChapters(scope: string): string[] {
   const m = scope.match(/HSJ\s*([ⅠⅡ])\s*([\d・、,]+)章/);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { examBizLessons, examChapters, examLessons, parseLessons, parseSource, sourceQuery } from "./reviewSource";
+import { examBizLessons, examChapters, examLessons, parseLessons, parseSource, sourceQuery, noteBizLessons } from "./reviewSource";
 import type { ReviewSource } from "./types";
 
 describe("parseLessons", () => {
@@ -54,6 +54,15 @@ describe("examChapters", () => {
     const s: ReviewSource = { src: "bank", level: null, lessons: [], qtype: null, scope: "all", count: 50, biz: [2, 7, 9] };
     expect(parseSource(new URLSearchParams(sourceQuery(s)))).toEqual(s);
     expect(parseSource(new URLSearchParams("src=bank&scope=all&count=50"))).not.toHaveProperty("biz");
+  });
+});
+
+describe("noteBizLessons", () => {
+  it("reads lesson numbers after ビジネス without matching 12課 as 2課", () => {
+    expect(noteBizLessons("期末複習 12/7｜ビジネス 2課 p.8")).toEqual([2]);
+    expect(noteBizLessons("ビジネス 12課")).toEqual([12]);
+    expect(noteBizLessons("ビジネス日本語 2・7課")).toEqual([2, 7]);
+    expect(noteBizLessons("L2 語彙")).toEqual([]);
   });
 });
 
