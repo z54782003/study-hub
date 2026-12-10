@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bizLessonLabel, bizSpeechText, bizVocabLesson, parseBizPage } from "./biz";
+import { bizLessonLabel, bizSpeechText, bizVocabLesson, isDiscussionDrill, isReviewDrill, parseBizPage } from "./biz";
 
 describe("parseBizPage", () => {
   const c = parseBizPage([
@@ -16,6 +16,8 @@ describe("parseBizPage", () => {
     { type: "heading_3", text: "p.4 2.①" },
     { type: "bulleted_list_item", text: "注文してから、食券を買う。｜答：×｜解：先在券売機買食券才點餐。" },
     { type: "bulleted_list_item", text: "（　）に言葉を書いてください。" },
+    { type: "heading_2", text: "💼 ビジネス重點" },
+    { type: "bulleted_list_item", text: "「社食」是公司內的員工餐廳。" },
     { type: "heading_2", text: "重點句型" },
     { type: "bulleted_list_item", text: "まず〜て、それから〜" },
     { type: "heading_2", text: "ロールプレイ" },
@@ -36,6 +38,13 @@ describe("parseBizPage", () => {
     expect(c.goals).toEqual(["「社員食堂」の説明ができる"]);
     expect(c.words).toEqual([{ word: "社員", reading: "しゃいん", zh: "公司員工" }]);
     expect(c.patterns).toEqual(["まず〜て、それから〜"]);
+    expect(c.bizNotes).toEqual(["「社食」是公司內的員工餐廳。"]);
+  });
+  it("classifies review and discussion drills", () => {
+    expect(isReviewDrill({ title: "p.6 復習用教材 1. 漢字を読みましょう", items: [] })).toBe(true);
+    expect(isReviewDrill({ title: "p.4 授業用教材 1-①", items: [] })).toBe(false);
+    expect(isDiscussionDrill({ title: "p.5 3.", items: [{ q: "① どの会社がいいですか。", a: null }] })).toBe(true);
+    expect(isDiscussionDrill(c.drills[0])).toBe(false);
   });
   it("reads script scenes with speakers and translations", () => {
     expect(c.scripts).toEqual([

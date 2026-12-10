@@ -4,6 +4,7 @@
 //   ## 📒 單字表          表格：單字｜讀音｜中文
 //   ## スクリプト         ### 標題（p.7），每段「人名：台詞｜中文」
 //   ## 練習              ### 題組，條列「題目｜答：答案」
+//   ## 💼 ビジネス重點     條列（聽解內容在職場的用處，中日混寫，顯示在授業用教材下方）
 //   ## 重點句型           條列
 //   ## ロールプレイ        ### 角色卡，條列是指示；「人名：台詞｜中文」是範例會話
 //   ## 記述              ### 題目，條列是提示；「範例：…」是範例
@@ -22,15 +23,17 @@ export type BizContent = {
   scripts: BizScene[];
   drills: BizDrill[];
   patterns: string[];
+  bizNotes: string[];
   roleplays: BizRoleplay[];
   writings: BizWriting[];
   other: string[];
 };
 
-type Section = "goals" | "words" | "scripts" | "drills" | "patterns" | "roleplays" | "writings" | "other";
+type Section = "goals" | "words" | "scripts" | "drills" | "patterns" | "bizNotes" | "roleplays" | "writings" | "other";
 
 function sectionOf(heading: string): Section {
   if (heading.includes("目標")) return "goals";
+  if (/ビジネス重點|ビジネス重点/.test(heading)) return "bizNotes";
   if (/單字|ことば|語彙/.test(heading)) return "words";
   if (/スクリプト|会話|會話/.test(heading)) return "scripts";
   if (heading.includes("練習")) return "drills";
@@ -46,7 +49,7 @@ const DIALOG = /^([^：:。、「」（）()\s]{1,12})[：:](.+)$/s;
 const isDialog = (s: string) => DIALOG.test(s) && !/^(範例|答|例|ヒント|提示|注意)[：:]/.test(s);
 
 export function parseBizPage(blocks: BizBlock[]): BizContent {
-  const c: BizContent = { goals: [], words: [], scripts: [], drills: [], patterns: [], roleplays: [], writings: [], other: [] };
+  const c: BizContent = { goals: [], words: [], scripts: [], drills: [], patterns: [], bizNotes: [], roleplays: [], writings: [], other: [] };
   let sec: Section | null = null;
   const scriptBlocks: { type: string; text: string }[] = [];
   let header: string[] | null = null;
@@ -90,6 +93,9 @@ export function parseBizPage(blocks: BizBlock[]): BizContent {
         break;
       case "patterns":
         c.patterns.push(text);
+        break;
+      case "bizNotes":
+        c.bizNotes.push(text);
         break;
       case "scripts":
         scriptBlocks.push({ type: "paragraph", text });
@@ -142,3 +148,8 @@ export const bizSpeechLines = (c: BizContent) => [...new Set([...c.scripts.flatM
 
 /** 念出來的文字：講義的填空記號照日本人念法（〇〇＝まるまる、△＝さんかく、□＝しかく）；顯示照原樣 */
 export const bizSpeechText = (text: string) => text.replace(/[〇○]/g, "まる").replace(/△/g, "さんかく").replace(/[□◻]/g, "しかく");
+
+/** 復習用教材的題組放「複習」分頁 */
+export const isReviewDrill = (d: BizDrill) => d.title.includes("復習");
+/** 沒有答案的題組（討論題、自由發表）收進「討論・參考」 */
+export const isDiscussionDrill = (d: BizDrill) => !d.items.some((it) => it.a);
