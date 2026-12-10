@@ -153,7 +153,7 @@ export function BizView({
                           <Ruby text={it.a} />
                         </span>
                         {it.note && (
-                          <span className="mt-1 block rounded-lg bg-card-2 px-3 py-2 text-sm leading-relaxed text-ink-2" lang="zh-Hant">
+                          <span className={`mt-1 block rounded-lg bg-card-2 px-3 py-2 text-sm text-ink-2 ${hasReadings(it.note) ? "leading-[2.4]" : "leading-relaxed"}`} lang="zh-Hant">
                             <ExplanationText text={it.note} />
                           </span>
                         )}
