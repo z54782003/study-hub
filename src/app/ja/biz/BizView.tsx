@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ExplanationText, Ruby } from "@/components/Ruby";
 import { Speak } from "@/components/Speak";
 import { hasReadings } from "@/lib/furigana";
-import { bizSpeechText, fillBlanks, isDiscussionDrill, isReviewDrill, lectureItems, type BizContent, type BizDrill } from "@/lib/biz";
+import { bizSpeechText, fillBlanks, isDiscussionDrill, isExampleRoleplay, isReviewDrill, lectureItems, type BizContent, type BizDrill, type BizRoleplay } from "@/lib/biz";
 import type { AudioRef, VocabItem } from "@/lib/types";
 import { LessonCards } from "@/app/ja/words/LessonCards";
 import type { TranscriptLine } from "@/lib/lessonAudio";
@@ -187,6 +187,55 @@ function PracticeLink({ href }: { href: string }) {
   );
 }
 
+/**
+ * 角色卡指示：「日文｜中文」，中文跟著翻譯開關；結尾是「：」的當小標（相談したいこと：），後面的條列縮排在它底下
+ */
+function Prompts({ items, zh, plain = false }: { items: string[]; zh: boolean; plain?: boolean }) {
+  let under = false;
+  return (
+    <ul className={`space-y-1.5 text-[15px] ${leading(items)}`} lang="ja">
+      {items.map((t, j) => {
+        const [ja, tr] = t.split("｜");
+        const label = /[：:]$/.test(ja.trim());
+        if (label) under = true;
+        const indent = !label && under;
+        return (
+          <li key={j} className={label ? "pt-1 font-bold" : indent ? "ml-5 list-[circle] pl-1" : plain ? "" : "ml-5 list-disc pl-1"}>
+            <Ruby text={ja} />
+            {zh && tr && (
+              <span className="block text-[13px] font-normal leading-snug text-muted" lang="zh-Hant">
+                {tr.trim()}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function RoleCard({ r, zh, audio }: { r: BizRoleplay; zh: boolean; audio: Record<string, AudioRef> }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <section className="card space-y-2 p-4">
+      {r.title && (
+        <h3 className="font-bold" lang="ja">
+          <Ruby text={r.title} />
+        </h3>
+      )}
+      {r.prompts.length > 0 && <Prompts items={r.prompts} zh={zh} />}
+      {r.lines.length > 0 && (
+        <>
+          <button type="button" onClick={() => setShown((v) => !v)} className="text-sm font-semibold text-accent">
+            {shown ? "收起範例會話" : "先自己說，再看範例會話"}
+          </button>
+          {shown && <Lines lines={r.lines} zh={zh} audio={audio} />}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function BizView({
   content: c,
   lineAudio,
@@ -201,14 +250,13 @@ export function BizView({
   const [tab, setTab] = useState<Tab>(cards.length ? "words" : "lecture");
   const [zh, setZh] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [shown, setShown] = useState<Set<number>>(new Set());
   useEffect(() => setZh(localStorage.getItem(ZH_KEY) === "1"), []);
   const toggleZh = () =>
     setZh((v) => {
       localStorage.setItem(ZH_KEY, v ? "0" : "1");
       return !v;
     });
-  const hasZh = [...c.scripts.flatMap((s) => s.lines), ...c.roleplays.flatMap((r) => r.lines)].some((l) => l.zh);
+  const hasZh = [...c.scripts.flatMap((s) => s.lines), ...c.roleplays.flatMap((r) => r.lines)].some((l) => l.zh) || [...c.roleplayIntro, ...c.roleplays.flatMap((r) => r.prompts)].some((t) => t.includes("｜"));
   const reviewDrills = c.drills.filter((d) => isReviewDrill(d) && !isDiscussionDrill(d));
   const lecture = lectureItems(c);
   const hasAnswers = c.drills.some((d) => d.items.some((it) => it.a));
@@ -295,43 +343,29 @@ export function BizView({
 
       {tab === "roleplay" && (
         <div className="space-y-4">
-          {c.roleplays.map((r, i) => (
-            <section key={i} className="card space-y-2 p-4">
-              {r.title && (
-                <h3 className="font-bold" lang="ja">
-                  <Ruby text={r.title} />
-                </h3>
-              )}
-              {r.prompts.length > 0 && (
-                <ul className={`list-disc pl-5 text-[15px] ${leading(r.prompts)}`} lang="ja">
-                  {r.prompts.map((p, j) => (
-                    <li key={j}>
-                      <Ruby text={p} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {r.lines.length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShown((s) => {
-                        const n = new Set(s);
-                        if (n.has(i)) n.delete(i);
-                        else n.add(i);
-                        return n;
-                      })
-                    }
-                    className="text-sm font-semibold text-accent"
-                  >
-                    {shown.has(i) ? "收起範例會話" : "先自己說，再看範例會話"}
-                  </button>
-                  {shown.has(i) && <Lines lines={r.lines} zh={zh} audio={lineAudio} />}
-                </>
-              )}
-            </section>
-          ))}
+          {c.roleplayIntro.length > 0 && (
+            <div className="rounded-xl bg-card-2 px-4 py-3">
+              <Prompts items={c.roleplayIntro} zh={zh} plain />
+            </div>
+          )}
+          {c.roleplays.map((r, i) =>
+            isExampleRoleplay(r) ? (
+              <SceneCard key={i} title={r.title}>
+                {r.prompts.length > 0 && (
+                  <ul className={`mb-3 list-disc space-y-1 pl-5 text-sm text-ink-2 ${r.prompts.some(hasReadings) ? "leading-[2.3]" : "leading-relaxed"}`} lang="zh-Hant">
+                    {r.prompts.map((t, j) => (
+                      <li key={j}>
+                        <ExplanationText text={t} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Lines lines={r.lines} zh={zh} audio={lineAudio} />
+              </SceneCard>
+            ) : (
+              <RoleCard key={i} r={r} zh={zh} audio={lineAudio} />
+            ),
+          )}
         </div>
       )}
 

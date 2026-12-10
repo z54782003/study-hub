@@ -6,7 +6,7 @@
 //   ## 練習              ### 題組，條列「題目｜答：答案」
 //   ## 💼 ビジネス重點     條列（聽解內容在職場的用處，中日混寫，顯示在授業用教材下方）
 //   ## 重點句型           條列
-//   ## ロールプレイ        ### 角色卡，條列是指示；「人名：台詞｜中文」是範例會話
+//   ## ロールプレイ        第一個 ### 前＝整段說明；### 角色卡，條列是指示（「日文｜中文」，結尾「：」的是小標，後面的條列縮排）；「人名：台詞｜中文」是範例會話；### 範例會話… 自己一張卡、直接顯示
 //   ## 記述              ### 題目，條列是提示；「範例：…」是範例
 import { parseTranscript, type TranscriptLine } from "./lessonAudio";
 
@@ -24,6 +24,8 @@ export type BizContent = {
   drills: BizDrill[];
   patterns: string[];
   bizNotes: string[];
+  /** ロールプレイ段落最前面、第一張角色卡之前的說明（ペアで話しましょう…） */
+  roleplayIntro: string[];
   roleplays: BizRoleplay[];
   writings: BizWriting[];
   other: string[];
@@ -49,7 +51,7 @@ const DIALOG = /^([^：:。、「」（）()\s]{1,12})[：:](.+)$/s;
 const isDialog = (s: string) => DIALOG.test(s) && !/^(範例|答|例|ヒント|提示|注意)[：:]/.test(s);
 
 export function parseBizPage(blocks: BizBlock[]): BizContent {
-  const c: BizContent = { goals: [], words: [], scripts: [], drills: [], patterns: [], bizNotes: [], roleplays: [], writings: [], other: [] };
+  const c: BizContent = { goals: [], words: [], scripts: [], drills: [], patterns: [], bizNotes: [], roleplayIntro: [], roleplays: [], writings: [], other: [] };
   let sec: Section | null = null;
   const scriptBlocks: { type: string; text: string }[] = [];
   let header: string[] | null = null;
@@ -111,6 +113,10 @@ export function parseBizPage(blocks: BizBlock[]): BizContent {
         break;
       }
       case "roleplays": {
+        if (!c.roleplays.length && !isDialog(text.split("｜")[0])) {
+          c.roleplayIntro.push(text);
+          break;
+        }
         const r = c.roleplays.at(-1) ?? (c.roleplays.push({ title: "", prompts: [], lines: [] }), c.roleplays[0]);
         if (isDialog(text.split("｜")[0])) r.lines.push(...parseTranscript([{ type: "paragraph", text }])[0].scenes[0].lines);
         else r.prompts.push(text);
@@ -216,3 +222,6 @@ export function fillBlanks(q: string, a: string | null): { parts: BlankPart[]; r
   if (at < q.length) parts.push({ text: q.slice(at) });
   return { parts, rest: ok ? null : a };
 }
+
+/** 「範例會話」卡：直接顯示會話（不藏在「先自己說」後面） */
+export const isExampleRoleplay = (r: BizRoleplay) => r.title.startsWith("範例");

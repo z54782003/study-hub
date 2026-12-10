@@ -21,6 +21,7 @@ describe("parseBizPage", () => {
     { type: "heading_2", text: "重點句型" },
     { type: "bulleted_list_item", text: "まず〜て、それから〜" },
     { type: "heading_2", text: "ロールプレイ" },
+    { type: "paragraph", text: "ペアで話しましょう。｜兩人一組練習。" },
     { type: "heading_3", text: "角色卡 A（p.12）" },
     { type: "bulleted_list_item", text: "あなたは新入社員です。先輩に相談してください。" },
     { type: "paragraph", text: "A：ちょっとよろしいでしょうか。｜可以打擾一下嗎？" },
@@ -39,6 +40,10 @@ describe("parseBizPage", () => {
     expect(c.words).toEqual([{ word: "社員", reading: "しゃいん", zh: "公司員工" }]);
     expect(c.patterns).toEqual(["まず〜て、それから〜"]);
     expect(c.bizNotes).toEqual(["「社食」是公司內的員工餐廳。"]);
+  });
+  it("keeps text before the first role card as the role-play intro", () => {
+    expect(c.roleplayIntro).toEqual(["ペアで話しましょう。｜兩人一組練習。"]);
+    expect(c.roleplays[0].title).toBe("角色卡 A（p.12）");
   });
   it("classifies review and discussion drills", () => {
     expect(isReviewDrill({ title: "p.6 復習用教材 1. 漢字を読みましょう", items: [] })).toBe(true);
@@ -95,7 +100,7 @@ describe("lectureItems", () => {
     const scene = (t: string) => ({ title: t, lines: [] });
     const drill = (t: string) => ({ title: t, items: [{ q: "（　）a", a: "○" }] });
     const items = lectureItems({
-      goals: [], words: [], patterns: [], bizNotes: [], roleplays: [], writings: [],
+      goals: [], words: [], patterns: [], bizNotes: [], roleplayIntro: [], roleplays: [], writings: [],
       scripts: [scene("聴解用スクリプト1（p.7）"), scene("聴解用スクリプト2（p.8）")],
       drills: [drill("p.4 授業用教材 1-①"), drill("p.4 授業用教材 1-②"), drill("p.4 授業用教材 2-①"), drill("p.5 3."), drill("p.6 復習用教材 1."), { title: "p.5 討論", items: [{ q: "どう？", a: null }] }],
       other: ["会社のルール（p.19 読み物）", "本文"],
@@ -111,7 +116,7 @@ describe("lectureItems placement marker", () => {
     const { lectureItems } = await import("./biz");
     const drill = (t: string) => ({ title: t, items: [{ q: "（　）a", a: "○" }] });
     const items = lectureItems({
-      goals: [], words: [], patterns: [], bizNotes: [], roleplays: [], writings: [], other: [],
+      goals: [], words: [], patterns: [], bizNotes: [], roleplayIntro: [], roleplays: [], writings: [], other: [],
       scripts: [{ title: "聴解用スクリプト1（p.14）", lines: [] }, { title: "聴解用スクリプト2（p.15）｜1-③の前", lines: [] }],
       drills: [drill("p.11 授業用教材 1-①"), drill("p.11 授業用教材 1-②"), drill("p.11 授業用教材 1-③")],
     });
