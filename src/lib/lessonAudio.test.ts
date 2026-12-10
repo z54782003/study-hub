@@ -115,9 +115,10 @@ describe("disc audio", () => {
     expect(audioKey("https://s3.example.com/a/b/030_v3.mp3")).toBe("030");
     expect(audioKey("https://s3.example.com/a/b/7024084_Script_Answer.pdf")).toBeNull();
   });
-  it("covers lessons 1–15 in order, every old number once", () => {
+  it("covers lessons 1–15 in order, every old number once (164 is split over C02+C03)", () => {
     const all = Object.values(DISC_TRACKS).flat();
-    expect(all).toEqual(Array.from({ length: 234 }, (_, i) => i + 1));
+    expect([...new Set(all)]).toEqual(Array.from({ length: 234 }, (_, i) => i + 1));
+    expect(all.filter((n) => n === 164)).toHaveLength(2);
     expect(Object.keys(DISC_TRACKS)).toHaveLength(194);
   });
   it("joins the parts of one disc track into one row", () => {
@@ -127,6 +128,17 @@ describe("disc audio", () => {
     expect(rows[8]).toMatchObject({ key: "A09", label: "やってみよう 4" });
     expect(rows.at(-1)).toMatchObject({ key: "A15", kind: "read" });
     expect(lessonRows(2, Object.keys(DISC_TRACKS)).find((r) => r.key === "A25")?.label).toBe("チャレンジ 2〜3");
+  });
+  it("splits one script over two disc tracks into 前半／後半 rows (L11 チャレンジ 1)", () => {
+    const rows = lessonRows(11, Object.keys(DISC_TRACKS));
+    expect(rows.slice(1, 6).map((r) => [r.key, r.label, r.part])).toEqual([
+      ["C02", "チャレンジ 1（前半）", [1, 2]],
+      ["C03", "チャレンジ 1（後半）", [2, 2]],
+      ["C04", "チャレンジ 2", undefined],
+      ["C05", "チャレンジ 3", undefined],
+      ["C06", "やってみよう 1〜2", undefined],
+    ]);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
   });
   it("leaves lessons without audio as rows with no file", () => {
     const rows = lessonRows(11, []);

@@ -145,9 +145,9 @@ const inTab = (t: Track, tab: Tab) =>
   tab === "full" ? t.kind === "full" : tab === "read" ? t.kind === "read" : `st${t.st}${t.kind === "task" ? "task" : ""}` === tab;
 
 export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; transcript: TranscriptPart[]; st: [string, string] | null }) {
-  const [current, setCurrent] = useState<number | null>(null);
+  const [current, setCurrent] = useState<string | null>(null);
   // 逐句播放：哪一軌的哪一句（n 每點一次加一，同一句再點也會重播）
-  const [seg, setSeg] = useState<{ no: number; i: number; start: number; end: number; n: number } | null>(null);
+  const [seg, setSeg] = useState<{ id: string; i: number; start: number; end: number; n: number } | null>(null);
   const [time, setTime] = useState(0);
   // 一次看一段：全文／ST1 チャレンジ／ST1 やってみよう／ST2 チャレンジ／ST2 やってみよう／話読聞書
   const [tab, setTab] = useState<Tab>("full");
@@ -158,31 +158,31 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
     localStorage.setItem(ZH_KEY, zh ? "0" : "1");
     setZh(!zh);
   };
-  const playing = tracks.find((t) => t.no === current);
+  const playing = tracks.find((t) => t.id === current);
   const row = (t: Row) => (
     <TrackRow
-      key={t.no}
+      key={t.id}
       t={t}
-      active={t.no === current}
+      active={t.id === current}
       onPick={() => {
-        if (t.no !== current) setSeg(null);
-        setCurrent(t.no);
+        if (t.id !== current) setSeg(null);
+        setCurrent(t.id);
       }}
     />
   );
   /** 這軌的逐句播放設定：正在播這軌時標出播到哪句 */
   const playOf = (t: Row | undefined): Play | undefined => {
     if (!t?.url || !t.cues.some(Boolean)) return undefined;
-    const active = t.no === current ? t.cues.findIndex((c) => c && time >= c.start && time < c.end) : -1;
+    const active = t.id === current ? t.cues.findIndex((c) => c && time >= c.start && time < c.end) : -1;
     return {
       cues: t.cues,
       active,
       onPlay: (i) => {
         const c = t.cues[i];
         if (!c) return;
-        if (t.no !== current) setTime(c.start);
-        setCurrent(t.no);
-        setSeg((s) => ({ no: t.no, i, start: c.start, end: c.end, n: (s?.n ?? 0) + 1 }));
+        if (t.id !== current) setTime(c.start);
+        setCurrent(t.id);
+        setSeg((s) => ({ id: t.id, i, start: c.start, end: c.end, n: (s?.n ?? 0) + 1 }));
       },
     };
   };
@@ -252,7 +252,7 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
                 {list.map((t) => {
                   const lines = trackLines(t, transcript);
                   return (
-                    <div key={t.no}>
+                    <div key={t.id}>
                       {row(t)}
                       {lines.length > 0 && (
                         <Reveal label={t.kind === "task" ? "看スクリプト" : "看文字"}>
@@ -293,8 +293,8 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
               key={playing.url}
               src={playing.url}
               bar
-              autoPlay={seg?.no !== playing.no}
-              segment={seg?.no === playing.no ? seg : null}
+              autoPlay={seg?.id !== playing.id}
+              segment={seg?.id === playing.id ? seg : null}
               onTime={setTime}
               label={playing.label}
               title={`${playing.st ? `ST${playing.st}　` : ""}${playing.label.replace("（全文）", "")}`}

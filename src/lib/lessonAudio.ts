@@ -56,11 +56,12 @@ export const lessonTitle = (n: number) => LESSON_PLANS.find((p) => p.n === n)?.t
 /**
  * 光碟版音檔（7012019_DiscA_01.mp3…）：A 片＝第 1–5 課、B 片＝第 6–10 課、C 片＝第 11–15 課。
  * 一軌有時包含好幾個舊編號（やってみよう 整組一軌）。對照是用每軌長度和官方スクリプト的編號比對出來的。
+ * 也有一段分成兩軌的：第 11 課 チャレンジ 1（164）＝C02＋C03（2026-12-10 用 Whisper 聽寫比對出來，原本整課 ST1 錯一格）。
  */
 const DISC_LAYOUT =
   "A01:1 A02:2 A03:3 A04:4 A05:5 A06:6 A07:7 A08:8+9+10 A09:11 A10:12 A11:13 A12:14 A13:15 A14:16+17 A15:18 A16:19 A17:20 A18:21 A19:22 A20:23 A21:24 A22:25 A23:26+27+28 A24:29 A25:30+31 A26:32 A27:33 A28:34 A29:35 A30:36+37+38 A31:39 A32:40 A33:41 A34:42 A35:43 A36:44 A37:45 A38:46+47 A39:48 A40:49 A41:50 A42:51 A43:52+53 A44:54 A45:55 A46:56 A47:57 A48:58 A49:59 A50:60 A51:61+62 A52:63 A53:64 A54:65+66+67 A55:68 A56:69 A57:70 A58:71 A59:72 A60:73 A61:74+75+76 A62:77 A63:78 A64:79 A65:80+81+82 A66:83 " +
   "B01:84 B02:85 B03:86 B04:87 B05:88 B06:89 B07:90 B08:91 B09:92 B10:93 B11:94 B12:95 B13:96 B14:97 B15:98 B16:99 B17:100+101+102 B18:103 B19:104 B20:105 B21:106 B22:107 B23:108 B24:109 B25:110 B26:111 B27:112 B28:113 B29:114+115 B30:116 B31:117 B32:118 B33:119 B34:120 B35:121+122+123 B36:124 B37:125 B38:126 B39:127 B40:128 B41:129 B42:130 B43:131 B44:132 B45:133 B46:134 B47:135 B48:136 B49:137 B50:138+139+140 B51:141 B52:142 B53:143 B54:144 B55:145 B56:146 B57:147 B58:148 B59:149+150+151+152+153 B60:154 B61:155 B62:156 B63:157 B64:158 B65:159 B66:160+161 B67:162 " +
-  "C01:163 C02:164 C03:165 C04:166 C05:167 C06:168 C07:169 C08:170 C09:171 C10:172 C11:173+174 C12:175 C13:176 C14:177 C15:178 C16:179 C17:180 C18:181 C19:182 C20:183+184 C21:185 C22:186 C23:187 C24:188 C25:189 C26:190+191 C27:192 C28:193 C29:194 C30:195 C31:196 C32:197+198+199 C33:200 C34:201 C35:202 C36:203+204+205 C37:206 C38:207 C39:208 C40:209 C41:210 C42:211 C43:212 C44:213+214 C45:215 C46:216 C47:217 C48:218 C49:219+220 C50:221 C51:222 C52:223 C53:224 C54:225 C55:226 C56:227+228 C57:229 C58:230 C59:231 C60:232+233 C61:234";
+  "C01:163 C02:164 C03:164 C04:165 C05:166 C06:167+168 C07:169 C08:170 C09:171 C10:172 C11:173+174 C12:175 C13:176 C14:177 C15:178 C16:179 C17:180 C18:181 C19:182 C20:183+184 C21:185 C22:186 C23:187 C24:188 C25:189 C26:190+191 C27:192 C28:193 C29:194 C30:195 C31:196 C32:197+198+199 C33:200 C34:201 C35:202 C36:203+204+205 C37:206 C38:207 C39:208 C40:209 C41:210 C42:211 C43:212 C44:213+214 C45:215 C46:216 C47:217 C48:218 C49:219+220 C50:221 C51:222 C52:223 C53:224 C54:225 C55:226 C56:227+228 C57:229 C58:230 C59:231 C60:232+233 C61:234";
 
 /** 光碟軌（"A08"）→ 包含的舊編號（[8, 9, 10]） */
 export const DISC_TRACKS: Record<string, number[]> = Object.fromEntries(
@@ -82,20 +83,25 @@ export function audioKey(url: string): string | null {
 /** 音檔代號包含哪些舊編號 */
 export const keyTracks = (key: string): number[] => DISC_TRACKS[key] ?? (/^\d{3}$/.test(key) ? [Number(key)] : []);
 
-export type AudioRow = Track & { key: string | null; parts: Track[] };
+/** id＝這一列的代號（音檔代號，沒有檔案時用編號）；part＝一段分成好幾軌時是第幾軌／共幾軌 */
+export type AudioRow = Track & { id: string; key: string | null; parts: Track[]; part?: [number, number] };
 
-/** 一課的播放列：同一個音檔的幾段合成一列（やってみよう 1〜3）；keys＝Notion 裡有的音檔代號 */
+/** 一課的播放列：同一個音檔的幾段合成一列（やってみよう 1〜3）、一段分成兩個音檔就分兩列（前半／後半）；
+ *  keys＝Notion 裡有的音檔代號 */
 export function lessonRows(n: number, keys: Iterable<string>): AudioRow[] {
-  const keyOf = new Map<number, string>();
-  for (const k of keys) for (const no of keyTracks(k)) keyOf.set(no, k);
+  const keysOf = new Map<number, string[]>();
+  for (const k of keys) for (const no of keyTracks(k)) keysOf.set(no, [...(keysOf.get(no) ?? []), k].sort());
   const rows: AudioRow[] = [];
   for (const t of lessonTracks(n)) {
-    const key = keyOf.get(t.no) ?? null;
-    const last = rows.at(-1);
-    if (key && last?.key === key) last.parts.push(t);
-    else rows.push({ ...t, key, parts: [t] });
+    const ks = keysOf.get(t.no) ?? [null];
+    ks.forEach((key, i) => {
+      const last = rows.at(-1);
+      if (ks.length === 1 && key && last?.key === key) last.parts.push(t);
+      else rows.push({ ...t, id: key ?? String(t.no), key, parts: [t], ...(ks.length > 1 ? { part: [i + 1, ks.length] as [number, number] } : {}) });
+    });
   }
-  for (const r of rows) r.label = mergeLabels(r.parts.map((p) => p.label));
+  const half = (p: [number, number]) => (p[1] === 2 ? (p[0] === 1 ? "（前半）" : "（後半）") : `（${p[0]}/${p[1]}）`);
+  for (const r of rows) r.label = mergeLabels(r.parts.map((p) => p.label)) + (r.part ? half(r.part) : "");
   return rows;
 }
 

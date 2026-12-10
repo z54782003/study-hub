@@ -242,13 +242,15 @@ async function main() {
       // 5 字以內的「はーい」「乾杯！」聽寫常漏，但時間由前後句決定；第一句、最後一句不算）；整軌平均不到六成（音檔和スクリプト對不上）整軌不給
       const sure = (i: number) => (res[i]?.ratio ?? 0) >= 0.8;
       const keep = (i: number) => res[i].ratio >= 0.5 || (sure(i - 1) && sure(i + 1) && [...normalizeLine(res[i].line.text)].length <= 5);
-      if (avg >= 0.6) timing[row.key] = res.flatMap((r, i): TimingEntry[] => (keep(i) ? [[lineHash(r.line.text), r.start, r.end]] : []));
+      // 一段分成兩軌（前半／後半）時每軌本來就只對到一半，不看整軌平均
+      const whole = avg >= 0.6 || !!row.part;
+      if (whole) timing[row.key] = res.flatMap((r, i): TimingEntry[] => (keep(i) ? [[lineHash(r.line.text), r.start, r.end]] : []));
       else delete timing[row.key];
-      const dropped = avg < 0.6 ? res.length : res.filter((_, i) => !keep(i)).length;
+      const dropped = !whole ? res.length : res.filter((_, i) => !keep(i)).length;
       console.log(`L${n} ${row.key} ${row.label}：${res.length} 句，平均對到 ${Math.round(avg * 100)}%${dropped ? `，${dropped} 句不給秒數` : ""}`);
       res.forEach((r, i) => {
         report.push([row.key, row.label, i + 1, r.ratio.toFixed(2), r.start, r.end, `"${r.line.text.replace(/"/g, '""')}"`].join(","));
-        if (r.ratio < 0.5 && avg >= 0.6) weak.push(`  ${row.key} #${i + 1}（${Math.round(r.ratio * 100)}%）${r.line.text}`);
+        if (r.ratio < 0.5 && whole && !row.part) weak.push(`  ${row.key} #${i + 1}（${Math.round(r.ratio * 100)}%）${r.line.text}`);
       });
     }
   }
