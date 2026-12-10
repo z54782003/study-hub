@@ -9,7 +9,8 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "gen-audio": "tsx scripts/gen-audio.ts"
+    "gen-audio": "tsx scripts/gen-audio.ts",
+    "align-audio": "tsx scripts/align-lesson-audio.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

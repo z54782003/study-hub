@@ -3,12 +3,16 @@ import { BackLink } from "@/components/BackLink";
 import { StatusMessage } from "@/components/StatusMessage";
 import { getLessonAudio } from "@/lib/data";
 import { LESSON_PLANS } from "@/lib/lessonAudio";
+import { matchCues, trackLines, type TimingFile } from "@/lib/lessonTiming";
+import timingJson from "@/lib/lessonTiming.json";
 import { LessonAudioView } from "./LessonAudioView";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "課文音檔・Study Hub" };
 
 const LESSONS = LESSON_PLANS.map((p) => p.n);
+// 逐句秒數（scripts/align-lesson-audio.ts 產生）：在伺服器端對好，只把這課用到的傳給頁面
+const TIMING = timingJson as unknown as TimingFile;
 
 export default async function LessonAudioPage({ searchParams }: { searchParams: Promise<{ l?: string }> }) {
   const q = await searchParams;
@@ -45,7 +49,9 @@ export default async function LessonAudioPage({ searchParams }: { searchParams: 
           <h2 className="mb-3 text-xl font-bold" lang="ja">
             第{n}課{lesson.title && `　${lesson.title}`}
           </h2>
-          <LessonAudioView tracks={lesson.tracks} transcript={lesson.transcript} st={plan?.st ?? null} />
+          <LessonAudioView
+            tracks={lesson.tracks.map((t) => ({ ...t, cues: t.key ? matchCues(trackLines(t, lesson.transcript), TIMING[t.key]) : [] }))}
+            transcript={lesson.transcript} st={plan?.st ?? null} />
         </>
       )}
     </>

@@ -32,6 +32,8 @@ export function AudioPlayer({
   title,
   autoPlay,
   onClose,
+  segment,
+  onTime,
 }: {
   src: string;
   compact?: boolean;
@@ -40,6 +42,10 @@ export function AudioPlayer({
   title?: string;
   autoPlay?: boolean;
   onClose?: () => void;
+  /** 只播一段（逐句播放）：n 變了就跳到 start 播，播到 end 暫停 */
+  segment?: { start: number; end: number; n: number } | null;
+  /** 播放時間（逐句播放標出播到哪句） */
+  onTime?: (t: number) => void;
 }) {
   const ref = useRef<HTMLAudioElement>(null);
   const [rate, setRate] = useState<number>(1);
@@ -82,6 +88,37 @@ export function AudioPlayer({
       if (!(e instanceof DOMException && e.name === "NotAllowedError")) recover();
     });
   };
+  // 逐句播放：跳到句首開始播，用 requestAnimationFrame 追時間（timeupdate 只有每 250ms 一次），到句尾就停
+  const segEnd = useRef<number | null>(null);
+  const pendingSeek = useRef<number | null>(null);
+  useEffect(() => {
+    const a = ref.current;
+    if (!a || !segment) return;
+    segEnd.current = segment.end;
+    if (a.readyState >= 1) {
+      a.currentTime = segment.start;
+      setTime(segment.start);
+    } else pendingSeek.current = segment.start;
+    play(a);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只看 n：同一句再點一次也要重播
+  }, [segment?.n]);
+  const stopAtSegEnd = (a: HTMLAudioElement) => {
+    if (segEnd.current == null || a.currentTime < segEnd.current) return;
+    segEnd.current = null;
+    wantPlay.current = false;
+    a.pause();
+  };
+  // 背景分頁的 requestAnimationFrame 會降頻，timeupdate 也檢查一次
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    const tick = () => {
+      if (ref.current) stopAtSegEnd(ref.current);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
   const pick = (r: number) => {
     setRate(r);
     if (ref.current) ref.current.playbackRate = r;
@@ -89,6 +126,7 @@ export function AudioPlayer({
   const toggle = () => {
     const a = ref.current;
     if (!a) return;
+    segEnd.current = null;
     if (a.paused) play(a);
     else {
       wantPlay.current = false;
@@ -98,6 +136,7 @@ export function AudioPlayer({
   const skip = (d: number) => {
     const a = ref.current;
     if (!a) return;
+    segEnd.current = null;
     const t = Math.max(0, Math.min(Number.isFinite(a.duration) ? a.duration : Infinity, a.currentTime + d));
     a.currentTime = t;
     setTime(t);
@@ -136,10 +175,16 @@ export function AudioPlayer({
         if (resume.current || a.readyState === 0) return;
         lastT.current = a.currentTime;
         setTime(a.currentTime);
+        onTime?.(a.currentTime);
+        stopAtSegEnd(a);
       }}
       onLoadedMetadata={(e) => {
         const a = e.currentTarget;
         setDuration(a.duration);
+        if (pendingSeek.current != null) {
+          a.currentTime = pendingSeek.current;
+          pendingSeek.current = null;
+        }
         const r = resume.current;
         if (!r) return;
         resume.current = null;
@@ -160,6 +205,7 @@ export function AudioPlayer({
       onChange={(e) => {
         const t = Number(e.target.value);
         setTime(t);
+        segEnd.current = null;
         if (ref.current) ref.current.currentTime = t;
       }}
       className="h-4 min-w-0 flex-1 accent-[var(--accent)]"
