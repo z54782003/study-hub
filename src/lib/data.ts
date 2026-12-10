@@ -18,6 +18,7 @@ import { audioKey, lessonRows, lessonTitle, parseIndexPage, parseTranscript, typ
 import { noteCallouts, parseNoteGrammar, type GrammarPoint, type NoteBlock, type NoteCallout, type Seg } from "./noteGrammar";
 import { EN_OTHER, EN_TOPICS, LESSON_COUNT, LEVELS, noteBizLessons } from "./reviewSource";
 import { findChildPages } from "./childPages";
+import { parseBizPage, type BizBlock, type BizContent } from "./biz";
 import { byRank, cleanQuery, matchingExamples, vocabCardHref } from "./lookup";
 import { bookOf, lessonNo, parseAnswers, type Book, type SpeakingSet } from "./speaking";
 import { AUDIO_PROPERTY, currentAudio, kanjiExampleAudio, kanjiExampleKey, type AudioSource, type CurrentAudio } from "./jaAudioFiles";
@@ -2020,3 +2021,79 @@ export async function getSpeaking(book: Book, lesson: string | null): Promise<{ 
   return { lessons, lesson: pick, sets };
 }
 
+
+// ── ビジネス講義 ─────────────────────────────────
+
+export type BizLesson = { id: string; title: string; book: string; n: number; pages: string; edited: string };
+
+const cachedBizLessons = unstable_cache(
+  async (): Promise<BizLesson[]> =>
+    (await queryAll(DS.bizLectures, undefined, [{ property: "課", direction: "ascending" }], 100)).map((p) => ({
+      id: p.id,
+      title: text(p, "標題"),
+      book: select(p, "教材") ?? "初中級",
+      n: num(p, "課"),
+      pages: text(p, "講義頁碼"),
+      edited: p.last_edited_time,
+    })),
+  ["biz-lessons"],
+  { revalidate: 600, tags: ["biz"] },
+);
+
+export async function getBizLessons(): Promise<BizLesson[]> {
+  if (useMock() || !hasNotion()) return [];
+  return cachedBizLessons();
+}
+
+/** 表格展開成 table_row（cells），其他 block 照順序；toggle 裡的內容也攤平 */
+async function bizBlocks(id: string): Promise<BizBlock[]> {
+  const out: BizBlock[] = [];
+  for (const b of await allChildren(id)) {
+    if (b.type === "table") {
+      for (const r of await allChildren(b.id)) if (r.type === "table_row") out.push({ type: "table_row", text: "", cells: r.table_row.cells.map((c) => c.map((t) => t.plain_text).join("")) });
+      continue;
+    }
+    out.push({ type: b.type, text: richText(b) });
+    if (b.has_children && b.type !== "child_page" && b.type !== "child_database") out.push(...(await bizBlocks(b.id)));
+  }
+  return out;
+}
+
+// 依頁面 last_edited_time 快取：Notion 改了講義下次打開就更新
+const cachedBizContent = unstable_cache(async (id: string, _edited: string): Promise<BizContent> => parseBizPage(await bizBlocks(id)), ["biz-content"], {
+  revalidate: 86400,
+});
+
+export async function getBizLesson(id: string, edited: string): Promise<BizContent> {
+  return cachedBizContent(id, edited);
+}
+
+/** ビジネス記述：AI 批改，寫一筆作答紀錄（類型＝題庫，AI 評語開頭標「ビジネス記述」） */
+export async function gradeBizWriting(input: { lessonId: string; lesson: string; question: string; example: string; answer: string }) {
+  const g = await gradeWithAi({
+    question: `${input.lesson}・記述：${input.question}`,
+    reference: input.example || "（沒有範例，看是否回答題目）",
+    explanation: "",
+    answer: input.answer,
+    mode: "writing",
+  });
+  if (!useMock() && hasNotion())
+    await notion()
+      .pages.create({
+        parent: { type: "data_source_id", data_source_id: DS.attempts },
+        properties: {
+          題目: w.title(`${input.lesson}・記述：${input.question}`.slice(0, 200)),
+          日期: w.date(today()),
+          類型: w.select(KIND_LABEL.quiz),
+          語言: w.select("🇯🇵 日文"),
+          結果: w.select(g.correct ? "✅ 對" : "❌ 錯"),
+          批改方式: w.select("AI"),
+          我的答案: rich(input.answer),
+          正確答案: rich(g.suggestion || input.example),
+          "AI 評語": rich(`ビジネス記述：${g.feedback}`),
+          來源頁面: { url: `https://www.notion.so/${input.lessonId.replace(/-/g, "")}` },
+        } as never,
+      })
+      .catch((e) => console.error("作答紀錄寫入失敗", e));
+  return g;
+}

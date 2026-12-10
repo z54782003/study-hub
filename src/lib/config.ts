@@ -19,6 +19,7 @@ export const DS = {
   categories: process.env.DS_CATEGORIES ?? "edd881de-8ecc-4d96-8487-bd74e4497659", // 💵 Categories
   statements: process.env.DS_STATEMENTS ?? "d9cbf2d7-ae60-4665-9d05-b9723d0846f4", // Card statements
   speaking: process.env.DS_SPEAKING ?? "424097c5-7668-811b-9fd9-000b2d316a0b", // 口說練習（言ってみよう）：「できる日本語 初中級」課程頁底下
+  bizLectures: process.env.DS_BIZ_LECTURES ?? "432097c5-7668-812d-8ee6-000b60c6f821", // ビジネス講義（Japanese 日本語 底下；初中級 2・7・9課＋入門編 第1–4回）
 };
 
 // 「每日預習（W3）」父頁，底下一天一頁，標題「MM/DD（曜）預習｜L〇 ST〇」

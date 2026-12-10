@@ -33,6 +33,18 @@ const RECALL_SYSTEM = `你是日本語學校的日文老師，批改一位中文
 feedback 用繁體中文，最多兩句：對的話簡短肯定；錯的話具體說錯在哪。
 suggestion 是簡短的完整正確答案（例：もくひょう／目標）。答對時留空字串。`;
 
+// ビジネス記述：自由作文，沒有唯一答案
+const WRITING_SYSTEM = `你是日本語學校商務日語課的老師，批改一位中文母語、程度約 N4–N3 的學生的「記述」作文（看題目自己寫幾句日文）。
+
+判斷：
+- 有回答到題目要求的內容、日文看得懂、商務場合用語（敬語、です・ます）大致得體，就算對（correct＝true）；不必跟範例一樣。
+- 沒回答題目、意思看不懂、或有會造成誤解的文法錯誤，算錯。
+- 小錯（助詞、變化、用字）不影響理解時仍算對，但要在 feedback 指出。
+- 漢字寫成假名不扣分。
+
+feedback 用繁體中文，最多三句：先說哪裡寫得好，再具體指出要改的地方。
+suggestion 是把學生的作文改正成自然商務日文的完整版本（保留學生的內容，不要換成範例）；已經很好就留空字串。`;
+
 const SCHEMA = {
   type: "object",
   properties: {
@@ -51,7 +63,7 @@ export async function gradeWithAi(input: {
   explanation: string;
   answer: string;
   /** recall＝單字・漢字・文型記憶測驗；預設是題庫練習題 */
-  mode?: "exercise" | "recall";
+  mode?: "exercise" | "recall" | "writing";
 }): Promise<AiGrade> {
   if (!hasAi()) throw new Error("Vercel 沒有讀到 ANTHROPIC_API_KEY（設定或修改環境變數後要 Redeploy 才會生效）");
   client ??= new Anthropic();
@@ -60,7 +72,7 @@ export async function gradeWithAi(input: {
     .create({
       model: "claude-haiku-5-5",
       max_tokens: 2000,
-      system: input.mode === "recall" ? RECALL_SYSTEM : SYSTEM,
+      system: input.mode === "recall" ? RECALL_SYSTEM : input.mode === "writing" ? WRITING_SYSTEM : SYSTEM,
       output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
       messages: [
         {
