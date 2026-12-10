@@ -67,6 +67,31 @@ describe("健康 App（捷徑）", () => {
   });
 });
 
+describe("捷徑送的各種睡眠格式", () => {
+  const h = (sleep: unknown, steps?: unknown) => parseHealth({ date: "2026-12-09", sleep, steps }, "2026-12-10");
+  it("時間格式、單位、好幾段加總", () => {
+    expect(h("7:20")).toMatchObject({ sleep: 7.3 });
+    expect(h("7:20:15")).toMatchObject({ sleep: 7.3 });
+    expect(h("7 hr 20 min")).toMatchObject({ sleep: 7.3 });
+    expect(h("7時間20分")).toMatchObject({ sleep: 7.3 });
+    expect(h("6小時30分鐘")).toMatchObject({ sleep: 6.5 });
+    expect(h("26,100 s")).toMatchObject({ sleep: 7.3 });
+    expect(h([3600, 7200, 14400])).toMatchObject({ sleep: 7 });
+    expect(h("90\n120\n230")).toMatchObject({ sleep: 7.3 });
+    expect(h(["2 hr 10 min", "5 hr"])).toMatchObject({ sleep: 7.2 });
+  });
+  it("睡眠看不懂時照樣存步數", () => {
+    const r = h("about seven", "8,432");
+    expect(r).toMatchObject({ steps: 8432 });
+    expect(r).not.toHaveProperty("sleep");
+    expect((r as { warning?: string }).warning).toContain("睡眠看不懂");
+    expect(typeof h("about seven")).toBe("string");
+  });
+  it("步數好幾筆加總", () => {
+    expect(h(undefined, [1200, "3,400"])).toMatchObject({ steps: 4600 });
+  });
+});
+
 describe("睡眠送秒", () => {
   it("26100 秒＝7.3 小時", () => {
     expect(parseHealth({ sleep: 26100 }, "2026-11-29")).toEqual({ date: "2026-11-29", sleep: 7.3 });

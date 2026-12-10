@@ -13,12 +13,19 @@ import { bearerOk } from "@/lib/bearer";
 export async function POST(req: Request) {
   if (!bearerOk(req, process.env.HEALTH_TOKEN)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
-  const parsed = parseHealth(await req.json().catch(() => null), today());
-  if (typeof parsed === "string") return NextResponse.json({ error: parsed }, { status: 400 });
+  const body = await req.json().catch(() => null);
+  // 捷徑失敗時在 Vercel log 看得到送了什麼（只有睡眠、步數、日期）
+  console.log("health 收到", JSON.stringify(body)?.slice(0, 300));
+  const parsed = parseHealth(body, today());
+  if (typeof parsed === "string") {
+    console.error("health 退回", parsed);
+    return NextResponse.json({ error: parsed }, { status: 400 });
+  }
   try {
     const e = await saveHealth(parsed);
-    return NextResponse.json({ ok: true, date: e.date, sleep: e.sleep, steps: e.steps });
+    return NextResponse.json({ ok: true, date: e.date, sleep: e.sleep, steps: e.steps, ...(parsed.warning ? { warning: parsed.warning } : {}) });
   } catch (e) {
+    console.error("health 寫入失敗", e);
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }
 }

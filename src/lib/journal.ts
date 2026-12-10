@@ -97,30 +97,91 @@ export function parseJournalPatch(body: unknown): { date: string; patch: Journal
   return { date: b.date, patch };
 }
 
-export type HealthPatch = { date: string; sleep?: number; steps?: number };
+export type HealthPatch = { date: string; sleep?: number; steps?: number; warning?: string };
+
+/** 沒寫單位的數字：≤ 24 當小時、≤ 1440 當分鐘、再大當秒（捷徑的「持續時間」單位不一定） */
+const unitless = (n: number) => (n <= 24 ? n : n <= 24 * 60 ? n / 60 : n / 3600);
+
+/**
+ * 捷徑送來的睡眠 → 小時。收：數字、數字字串、「7:20」「7:20:15」、「7 hr 20 min」「7時間20分」「7小時20分鐘」、
+ * 好幾筆（陣列或一行一筆，加總；睡眠分好幾段時捷徑會給一串）。看不懂回傳 NaN。
+ * 2026-12-10：12/7～12/9 睡眠、步數都沒寫進去，懷疑捷徑送了非數字的時間，以前整筆退回。
+ */
+export function sleepHours(v: unknown): number | undefined {
+  const parts: unknown[] = Array.isArray(v) ? v : typeof v === "string" ? v.split(/\r?\n/) : [v];
+  let hours = 0;
+  let raw = 0;
+  let any = false;
+  for (const p of parts) {
+    if (p === null || p === undefined || (typeof p === "string" && !p.trim())) continue;
+    any = true;
+    if (typeof p === "number") {
+      raw += p;
+      continue;
+    }
+    if (typeof p !== "string") return NaN;
+    const t = p.trim().replace(/[，,]/g, "");
+    if (/^\d+(\.\d+)?$/.test(t)) {
+      raw += Number(t);
+      continue;
+    }
+    const clock = /^(\d+):(\d{1,2})(?::(\d{1,2}))?$/.exec(t);
+    if (clock) {
+      hours += Number(clock[1]) + Number(clock[2]) / 60 + Number(clock[3] ?? 0) / 3600;
+      continue;
+    }
+    let matched = false;
+    for (const [, n, u] of t.matchAll(/(\d+(?:\.\d+)?)\s*(小時|時間|hours?|hrs?|h|分鐘|分|minutes?|mins?|m|秒|seconds?|secs?|s)(?![a-z])/gi)) {
+      matched = true;
+      const x = Number(n);
+      const unit = u.toLowerCase();
+      hours += /^(小時|時間|h)/.test(unit) ? x : /^(分|m)/.test(unit) ? x / 60 : x / 3600;
+    }
+    if (!matched) return NaN;
+  }
+  if (!any) return undefined;
+  return hours + (raw ? unitless(raw) : 0);
+}
+
+/** 步數：數字、「8,432」、好幾筆（陣列或一行一筆）加總 */
+function stepCount(v: unknown): number | undefined {
+  const parts: unknown[] = Array.isArray(v) ? v : typeof v === "string" ? v.split(/\r?\n/) : [v];
+  let sum = 0;
+  let any = false;
+  for (const p of parts) {
+    if (p === null || p === undefined || (typeof p === "string" && !p.trim())) continue;
+    const n = typeof p === "number" ? p : typeof p === "string" ? Number(p.replace(/[,，\s]|步|steps?/gi, "")) : NaN;
+    any = true;
+    sum += n;
+  }
+  return any ? sum : undefined;
+}
 
 /**
  * iPhone 捷徑（健康 App）送來的資料：{ date?, sleep?, steps? }。
- * sleep 是小時；送分鐘或秒也會自動換成小時。數字可以是字串（捷徑常送字串）。
+ * sleep 是小時；送分鐘、秒、「7:20」「7 hr 20 min」也會換成小時。數字可以是字串（捷徑常送字串）。
+ * 睡眠看不懂時只存步數（以前整筆退回，步數也跟著不見），回傳的 warning 寫原因。
  */
 export function parseHealth(body: unknown, today: string): HealthPatch | string {
   if (!body || typeof body !== "object") return "格式不對";
   const b = body as Record<string, unknown>;
-  const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v.replace(/[,，\s]/g, "")) : undefined);
   const date = b.date === undefined || b.date === "" ? today : b.date;
   if (!isDay(date)) return "日期不對（要 YYYY-MM-DD）";
   const out: HealthPatch = { date };
-  const sleep = num(b.sleep);
+  const sleep = sleepHours(b.sleep);
+  let sleepBad = false;
   if (sleep !== undefined) {
-    if (!Number.isFinite(sleep) || sleep < 0 || sleep > 24 * 3600) return "睡眠不對";
-    // 捷徑的「持續時間」單位不一定：≤ 24 當小時、≤ 1440 當分鐘、再大當秒
-    const hours = sleep <= 24 ? sleep : sleep <= 24 * 60 ? sleep / 60 : sleep / 3600;
-    if (hours > 0) out.sleep = Math.round(hours * 10) / 10;
+    if (!Number.isFinite(sleep) || sleep < 0 || sleep > 24) sleepBad = true;
+    else if (sleep > 0) out.sleep = Math.round(sleep * 10) / 10;
   }
-  const steps = num(b.steps);
+  const steps = stepCount(b.steps);
   if (steps !== undefined) {
     if (!Number.isFinite(steps) || steps < 0 || steps > 200000) return "步數不對";
     out.steps = Math.round(steps);
+  }
+  if (sleepBad) {
+    if (out.steps === undefined) return `睡眠看不懂：${JSON.stringify(b.sleep).slice(0, 80)}`;
+    out.warning = `睡眠看不懂，只存了步數：${JSON.stringify(b.sleep).slice(0, 80)}`;
   }
   if (out.sleep === undefined && out.steps === undefined) return "沒有睡眠或步數";
   return out;
