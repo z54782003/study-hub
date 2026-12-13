@@ -3,13 +3,14 @@
  *
  * 資料來源：
  *   1. 課本索引頁「📒 單字表」：### 小節（13-1｜…（p.178–181））底下的表格（# 單字 讀音 標籤 中文 搭配 相關 ⚠注意 課本原句 出處），照課本順序
- *   2. 單字庫（課次＝「初中級 L13」）：索引表缺讀音／中文時補上；單字庫有、表上沒有的字（課堂補充）放在最後一節「課堂補充」
+ *   2. 單字庫（課次＝「初中級 L13」）：索引表缺讀音／中文時補上；外來語的「語源」照單字卡從「搭配・用法」取；
+ *      --extra 才把單字庫有、表上沒有的字（課堂補充）放在最後一節「課堂補充」
  *   這一課沒有索引頁或單字表時，整課改從單字庫產生（照加入順序，標籤取詞性＋日文活用，搭配・用法拆成搭配／相關／⚠）。
  *
  * 用法（study-hub 資料夾，.env.local 要有 NOTION_TOKEN；要有 Google Chrome）：
  *   npx tsx scripts/vocab-pdf.ts --book 初中級 --lessons 1-15
  *   npx tsx scripts/vocab-pdf.ts --book 初中級 --lessons 13 --sentences   （加課本原句）
- *   --no-extra   不放課堂補充（只要課本單字表上的字）
+ *   --extra   加上課堂補充（單字庫有、課本單字表沒有的字；預設只放課本的字）
  *   --out 檔名.pdf   預設 vocab-pdf-out/<書>單字表_L<起>-L<迄>.pdf
  * 輸出在 vocab-pdf-out/（不進 git：內容是課本單字，有版權）；同名 .html 留著方便除錯。
  */
@@ -166,10 +167,10 @@ async function main() {
     let secs: PdfSection[];
     if (sections) {
       secs = sections.map((s) => ({ ...s, words: s.words.map((w) => fillFromDb(w, dbBy.get(normWord(w.word)))) }));
-      const extra = flag("no-extra") ? [] : extraWords(sections, db);
+      const extra = flag("extra") ? extraWords(sections, db) : [];
       if (extra.length) secs.push({ no: "補", title: "課堂補充（單字庫）", pages: "", words: extra.map(dbToWord) });
       const missing = sections.flatMap((s) => s.words).filter((w) => !dbBy.has(normWord(w.word)));
-      console.log(`  L${n}：索引表 ${sections.reduce((a, s) => a + s.words.length, 0)} 語＋課堂補充 ${extra.length}；單字庫沒有的 ${missing.length}${missing.length ? `（${missing.map((w) => w.word).slice(0, 8).join("、")}${missing.length > 8 ? "…" : ""}）` : ""}`);
+      console.log(`  L${n}：索引表 ${sections.reduce((a, s) => a + s.words.length, 0)} 語${flag("extra") ? `＋課堂補充 ${extra.length}` : ""}；單字庫沒有的 ${missing.length}${missing.length ? `（${missing.map((w) => w.word).slice(0, 8).join("、")}${missing.length > 8 ? "…" : ""}）` : ""}`);
     } else if (db.length) {
       secs = [{ no: "", title: "", pages: "", words: db.map(dbToWord) }];
       console.log(`  L${n}：${page ? "索引頁沒有「📒 單字表」" : "找不到索引頁"}，改用單字庫 ${db.length} 語`);

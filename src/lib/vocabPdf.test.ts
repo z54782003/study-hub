@@ -44,6 +44,16 @@ describe("vocabPdf", () => {
     expect(extraWords([{ no: "1-1", title: "", pages: "", words: [row] }], [db, extra]).map((w) => w.word)).toEqual(["公欠届"]);
   });
 
+  it("外來語的語源照單字卡從單字庫取，括號裡的中文淡色", () => {
+    const row = rowToWord({ 單字: "ホームページ", 讀音: "ホームページ", 中文: "網頁、官網" })!;
+    const db = { word: "ホームページ", reading: "ホームページ", meaning: "網頁", pos: null, conj: null, usage: "・搭配：ホームページを見（み）る：看網站\n・語源：英語 homepage（首頁）；日文泛指網站", example: "" };
+    const w = fillFromDb(row, db);
+    expect(w.related).toEqual(["語源：英語 homepage（首頁）；日文泛指網站"]);
+    expect(fillFromDb(w, db).related).toHaveLength(1);
+    const html = vocabPdfHtml([{ book: "初中級", lesson: 1, title: "", pages: "", total: 1, sections: [{ no: "1-1", title: "", pages: "", words: [w] }] }], { footer: "x" });
+    expect(html).toContain('<span class="lb">語源</span><span>英語 homepage</span><span class="zh">（首頁）</span>');
+  });
+
   it("振假名變 <ruby>，其他字跳脫", () => {
     expect(rubyHtml("情報誌（じょうほうし）<b>")).toBe("<ruby>情報誌<rt>じょうほうし</rt></ruby>&lt;b&gt;");
   });

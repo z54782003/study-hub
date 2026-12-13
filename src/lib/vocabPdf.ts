@@ -1,7 +1,7 @@
 // 每課單字表 PDF（scripts/vocab-pdf.ts）的純邏輯：課本索引「📒 單字表」表格／單字庫 → 卡片資料 → HTML（Chrome 印成 PDF）
 // 版面照 2026-10 的「初中級單字表_L1-L12.pdf」：課標題橫跨兩欄，ST 小節標題，每個詞一張卡（左：編號・單字・讀音・標籤；右：中文・搭配・相關，⚠ 注意整列）
 import { normWord } from "./lessonOrder";
-import { parseUsage, verbType } from "./usage";
+import { glossParts, parseUsage, verbType } from "./usage";
 
 export type PdfWord = {
   word: string;
@@ -94,10 +94,14 @@ export function dbToWord(w: DbWord): PdfWord {
   return { word: w.word, reading: w.reading, tags, meaning, collocations, related, notes, sentence: w.example || undefined };
 }
 
-/** 索引表的字缺讀音、中文時，用單字庫補 */
+/** 單字庫「搭配・用法」裡的外來語來源（「・語源：英語 homepage（首頁）」，單字卡顯示的那一行） */
+export const dbOrigins = (usage: string) => parseUsage(usage).flatMap((u) => (u.note && /^語源[：:]/.test(u.ja) ? [u.ja] : []));
+
+/** 索引表的字缺讀音、中文時，用單字庫補；外來語來源照單字卡，取單字庫的「語源」 */
 export function fillFromDb(word: PdfWord, db: DbWord | undefined): PdfWord {
   if (!db) return word;
-  return { ...word, reading: word.reading || db.reading, meaning: word.meaning || verbType(db.meaning).meaning };
+  const origins = word.related.some((r) => /^語源/.test(r)) ? [] : dbOrigins(db.usage);
+  return { ...word, reading: word.reading || db.reading, meaning: word.meaning || verbType(db.meaning).meaning, related: [...word.related, ...origins] };
 }
 
 /** 單字庫裡有、索引表上沒有的字（課堂補充） */
@@ -138,7 +142,9 @@ function cardHtml(w: PdfWord, n: number, opts: { sentences: boolean }): string {
     ...w.related.map((r) =>
       /^↔/.test(r)
         ? `<div class="ln"><span class="lb">反義</span><span lang="ja">${rubyHtml(r.replace(/^↔\s*/, ""))}</span></div>`
-        : `<div class="ln"><span class="lb">${/^語源/.test(r) ? "語源" : "相關"}</span><span lang="ja">${rubyHtml(r.replace(/^語源[：:]\s*/, ""))}</span></div>`,
+        : /^語源/.test(r)
+          ? `<div class="ln"><span class="lb">語源</span>${glossParts(r.replace(/^語源[：:]\s*/, "")).map((p) => (p.zh ? `<span class="zh">${esc(p.text)}</span>` : `<span>${esc(p.text)}</span>`)).join("")}</div>`
+          : `<div class="ln"><span class="lb">相關</span><span lang="ja">${rubyHtml(r)}</span></div>`,
     ),
     ...(opts.sentences && w.sentence ? [`<div class="ln sent"><span class="lb">原句</span><span lang="ja">${rubyHtml(w.sentence)}</span></div>`] : []),
   ].join("");
