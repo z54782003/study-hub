@@ -1,4 +1,4 @@
-// 課文音檔逐句播放：每軌音檔對到哪幾句課文，和每句從幾秒播到幾秒。
+// 課文音檔逐段播放：每軌音檔對到哪幾句課文，每句按標點分成小段，每段從幾秒播到幾秒（2026-12-13 起按標點，以前按整句）。
 // 秒數由 scripts/align-lesson-audio.ts（Mac 上用 Whisper 對時間）產生，存在 lessonTiming.json：
 // 只放每句的雜湊碼和秒數，不放課文原文。Notion 的句子改了雜湊碼對不上，那一句就不能點（不會播錯段）。
 import type { AudioRow, TranscriptLine, TranscriptPart } from "./lessonAudio";
@@ -46,13 +46,50 @@ export function trackLines(row: Pick<AudioRow, "kind" | "st" | "parts">, transcr
   return found.flatMap((s, i) => (i ? [{ speaker: null, text: "＊＊＊" }, ...s.lines] : s.lines));
 }
 
-/** 每句的秒數：依順序找雜湊碼一樣的那一筆（中間插了新句子，後面的照樣對得上） */
+/** 一句按標點切成小段（點一段只播那一段）：「、。？！…」連同後面接著的標點、引號、空白都算前一段；
+ *  括號裡（振假名「漢字（かな）」、可省略的「（私は）」）不切；沒有字的小段（開頭的「……」）併到下一段 */
+export function phrases(text: string): string[] {
+  if (!normalizeLine(text)) return [text];
+  const chars = [...text];
+  const raw: string[] = [];
+  let cur = "";
+  let depth = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    cur += c;
+    if (c === "（" || c === "(") depth++;
+    else if (c === "）" || c === ")") depth = Math.max(0, depth - 1);
+    else if (!depth && /[、。？！?!…]/.test(c)) {
+      while (i + 1 < chars.length && /[、。？！?!…」』\s]/.test(chars[i + 1])) cur += chars[++i];
+      raw.push(cur);
+      cur = "";
+    }
+  }
+  if (cur) raw.push(cur);
+  const out: string[] = [];
+  let carry = "";
+  for (const p of raw) {
+    if (!normalizeLine(p)) carry += p;
+    else {
+      out.push(carry + p);
+      carry = "";
+    }
+  }
+  if (carry) out[out.length - 1] += carry;
+  return out;
+}
+
+/** 這些行拆成的小段（分隔行自己一段），順序跟 matchCues 的結果一一對應 */
+export const lineUnits = (lines: TranscriptLine[]): string[] => lines.flatMap((l) => (isSeparator(l) ? [l.text] : phrases(l.text)));
+
+/** 每一小段的秒數：依順序找雜湊碼一樣的那一筆（中間插了新句子，後面的照樣對得上）；回傳跟 lineUnits 一一對應 */
 export function matchCues(lines: TranscriptLine[], entries: TimingEntry[] | undefined): (Cue | null)[] {
-  if (!entries?.length) return lines.map(() => null);
+  const units = lines.flatMap((l) => (isSeparator(l) ? [null] : phrases(l.text)));
+  if (!entries?.length) return units.map(() => null);
   let from = 0;
-  return lines.map((l) => {
-    if (isSeparator(l)) return null;
-    const h = lineHash(l.text);
+  return units.map((u) => {
+    if (u === null) return null;
+    const h = lineHash(u);
     for (let i = from; i < entries.length; i++) {
       if (entries[i][0] === h) {
         from = i + 1;

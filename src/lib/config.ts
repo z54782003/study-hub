@@ -27,6 +27,8 @@ export const W3_PARENT_PAGE = process.env.W3_PARENT_PAGE ?? "3f2097c576688100bc5
 
 // 📼 課文音檔（できる日本語 初中級）：光碟版 mp3（7012019_DiscA_NN…）；頁面在「できる日本語 初中級」課程頁底下
 export const LESSON_AUDIO_PAGE = process.env.LESSON_AUDIO_PAGE ?? "406097c5-7668-810e-ade7-e0954334c539";
+// 📼 初級 課文音檔（7008004_DiscA_NN…，2026-12-13 上傳）：「できる日本語 初級」課程頁底下
+export const LESSON_AUDIO_PAGE_SHOKYU = process.env.LESSON_AUDIO_PAGE_SHOKYU ?? "435097c5-7668-8175-a906-d208adb9fff9";
 
 // 課本索引頁（一課一頁）放在哪些頁：2026-11-16 起放在兩個課程頁的「課本索引｜L1–L15」toggle 裡，
 // 會往 toggle／分欄裡找（src/lib/childPages.ts）。依序：

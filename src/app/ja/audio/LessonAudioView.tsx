@@ -3,8 +3,8 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { Icon } from "@/components/Icon";
 import { Ruby } from "@/components/Ruby";
-import type { AudioRow, Track, TranscriptPart } from "@/lib/lessonAudio";
-import { trackLines, type Cue } from "@/lib/lessonTiming";
+import type { AudioBook, AudioRow, Track, TranscriptPart } from "@/lib/lessonAudio";
+import { isSeparator, phrases, trackLines, type Cue } from "@/lib/lessonTiming";
 
 /** cues＝這軌每句的秒數（跟 trackLines 一一對應；沒對到時間的是 null） */
 type Row = AudioRow & { url: string | null; cues: (Cue | null)[] };
@@ -27,49 +27,57 @@ const Zh = ({ text }: { text?: string }) => {
   ) : null;
 };
 
-/** 逐句播放：這段課文每句的秒數、正在播哪句、點了播哪句（i＝這段裡第幾句） */
+/** 逐段播放：這段課文每一小段的秒數（lineUnits 的順序）、正在播哪段、點了播哪段（i＝整軌第幾段）；base＝這段課文從第幾段起算 */
 type Play = { cues: (Cue | null)[]; active: number; onPlay: (i: number) => void; base?: number };
 
+/** 這一行拆成幾小段（跟 lineUnits 一樣） */
+const unitsOf = (l: Scene["lines"][number]) => (isSeparator(l) ? [l.text] : phrases(l.text));
+
 /** 一段課文：「人名　台詞」；「漢字（かな）」顯示成振假名；開了中文就在每句下面加翻譯。
- *  有秒數的句子可以點，點了只播那一句；正在播的那句上底色 */
+ *  台詞按標點分成小段，有秒數的小段可以點，點了只播那一段；正在播的那段上底色 */
 function Lines({ lines, play }: { lines: Scene["lines"]; play?: Play }) {
+  let k = play?.base ?? 0;
   return (
     <div className={`text-[15px] ${hasRuby(lines) ? "space-y-0.5 leading-[2.3]" : "space-y-1.5 leading-relaxed"}`}>
       {lines.map((l, j) => {
-        const i = (play?.base ?? 0) + j;
-        const cue = play?.cues[i];
-        const body = l.speaker ? (
-          <>
-            <span className="min-w-[3.5em] text-[13px] font-bold text-accent">
-              <Ruby text={l.speaker} />
-            </span>
-            <span>
-              <Ruby text={l.text} />
-              <Zh text={l.zh} />
-            </span>
-          </>
-        ) : (
+        const units = unitsOf(l);
+        const first = k;
+        k += units.length;
+        const text = (
           <span>
-            <Ruby text={l.text} />
+            {units.map((u, m) => {
+              const i = first + m;
+              if (!play?.cues[i]) return <Ruby key={m} text={u} />;
+              return (
+                <span
+                  key={m}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => play.onPlay(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      play.onPlay(i);
+                    }
+                  }}
+                  aria-current={play.active === i || undefined}
+                  className={`cursor-pointer rounded-md [box-decoration-break:clone] ${play.active === i ? "bg-accent-soft" : "active:bg-card-2"}`}
+                >
+                  <Ruby text={u} />
+                </span>
+              );
+            })}
             <Zh text={l.zh} />
           </span>
         );
-        const grid = l.speaker ? "grid grid-cols-[auto_1fr] gap-x-2" : "";
-        if (cue && play)
-          return (
-            <button
-              key={j}
-              type="button"
-              onClick={() => play.onPlay(i)}
-              aria-current={play.active === i || undefined}
-              className={`-mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 text-left ${grid} ${play.active === i ? "bg-accent-soft" : "active:bg-card-2"}`}
-            >
-              {body}
-            </button>
-          );
         return (
-          <p key={j} className={l.speaker ? grid : l.text === "⋮" || l.text === "＊＊＊" ? "pl-[4.2em] text-muted" : ""}>
-            {body}
+          <p key={j} className={l.speaker ? "grid grid-cols-[auto_1fr] gap-x-2" : l.text === "⋮" || l.text === "＊＊＊" ? "pl-[4.2em] text-muted" : ""}>
+            {l.speaker && (
+              <span className="min-w-[3.5em] text-[13px] font-bold text-accent">
+                <Ruby text={l.speaker} />
+              </span>
+            )}
+            {text}
           </p>
         );
       })}
@@ -79,8 +87,8 @@ function Lines({ lines, play }: { lines: Scene["lines"]; play?: Play }) {
 
 /** 課文全文：場面標題＋台詞 */
 function Transcript({ part, play }: { part: TranscriptPart; play?: Play }) {
-  // 逐句的秒數是整軌連續編號，每個場面從前面場面的句數接著算
-  const bases = part.scenes.map((_, i) => part.scenes.slice(0, i).reduce((n, s) => n + s.lines.length, 0));
+  // 逐段的秒數是整軌連續編號，每個場面從前面場面的段數接著算
+  const bases = part.scenes.map((_, i) => part.scenes.slice(0, i).reduce((n, s) => n + s.lines.reduce((m, l) => m + unitsOf(l).length, 0), 0));
   return (
     <div className="space-y-3" lang="ja">
       {part.scenes.map((s, i) => (
@@ -95,7 +103,7 @@ function Transcript({ part, play }: { part: TranscriptPart; play?: Play }) {
 
 /** 有逐句秒數時提示可以點 */
 const TapHint = ({ t }: { t?: Row }) =>
-  t?.cues.some(Boolean) ? <p className="mb-2 text-xs text-muted">點句子只播那一句</p> : null;
+  t?.cues.some(Boolean) ? <p className="mb-2 text-xs text-muted">點一小段只播那一段</p> : null;
 
 /** 文字預設收起來，想看再點開 */
 function Reveal({ label, children }: { label: string; children: React.ReactNode }) {
@@ -132,19 +140,20 @@ function TrackRow({ t, active, onPick }: { t: Row; active: boolean; onPick: () =
   );
 }
 
-type Tab = "full" | "st1" | "st1task" | "st2" | "st2task" | "read";
-const TABS: { id: Tab; label: string }[] = [
+/** 分頁：全文／每個 ST 的チャレンジ、やってみよう（初中級 2 個 ST、初級 3 個）／話読聞書 */
+type Tab = string;
+const tabsFor = (stCount: number): { id: Tab; label: string }[] => [
   { id: "full", label: "全文" },
-  { id: "st1", label: "ST1 チャレンジ" },
-  { id: "st1task", label: "ST1 やってみよう" },
-  { id: "st2", label: "ST2 チャレンジ" },
-  { id: "st2task", label: "ST2 やってみよう" },
+  ...Array.from({ length: stCount }, (_, i) => [
+    { id: `st${i + 1}`, label: `ST${i + 1} チャレンジ` },
+    { id: `st${i + 1}task`, label: `ST${i + 1} やってみよう` },
+  ]).flat(),
   { id: "read", label: "話読聞書" },
 ];
 const inTab = (t: Track, tab: Tab) =>
   tab === "full" ? t.kind === "full" : tab === "read" ? t.kind === "read" : `st${t.st}${t.kind === "task" ? "task" : ""}` === tab;
 
-export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; transcript: TranscriptPart[]; st: [string, string] | null }) {
+export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[]; transcript: TranscriptPart[]; st: string[]; book: AudioBook }) {
   const [current, setCurrent] = useState<string | null>(null);
   // 逐句播放：哪一軌的哪一句（n 每點一次加一，同一句再點也會重播）
   const [seg, setSeg] = useState<{ id: string; i: number; start: number; end: number; n: number } | null>(null);
@@ -173,7 +182,9 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
   /** 這軌的逐句播放設定：正在播這軌時標出播到哪句 */
   const playOf = (t: Row | undefined): Play | undefined => {
     if (!t?.url || !t.cues.some(Boolean)) return undefined;
-    const active = t.id === current ? t.cues.findIndex((c) => c && time >= c.start && time < c.end) : -1;
+    // 剛點的那段播完停下時，時間剛好是下一段的開頭：還在那段範圍內就標那段
+    const picked = seg && seg.id === t.id && t.id === current && time >= seg.start - 0.05 && time <= seg.end + 0.05 ? seg.i : -1;
+    const active = t.id !== current ? -1 : picked >= 0 ? picked : t.cues.findIndex((c) => c && time >= c.start && time < c.end);
     return {
       cues: t.cues,
       active,
@@ -211,7 +222,7 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
           </div>
         )}
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="tablist" aria-label="段落">
-          {TABS.filter((t) => tracks.some((r) => inTab(r, t.id))).map((t) => (
+          {tabsFor(Math.max(st.length, ...tracks.map((t) => t.st ?? 0))).filter((t) => tracks.some((r) => inTab(r, t.id))).map((t) => (
             <button
               key={t.id}
               type="button"
@@ -235,18 +246,18 @@ export function LessonAudioView({ tracks, transcript, st }: { tracks: Row[]; tra
                 <Transcript part={listen} play={playOf(full[0])} />
               </Reveal>
             ) : (
-              <p className="border-t border-line px-4 py-3 text-sm text-muted">讀不到這課的課文（Notion「初中級課本索引」）</p>
+              <p className="border-t border-line px-4 py-3 text-sm text-muted">讀不到這課的課文（Notion「{book === "初級" ? "" : "初中級"}課本索引」）</p>
             )}
           </div>
         )}
 
-        {([1, 2] as const).map((n) => {
+        {Array.from({ length: Math.max(st.length, ...tracks.map((t) => t.st ?? 0)) }, (_, i) => i + 1).map((n) => {
           const list = tracks.filter((t) => t.st === n && inTab(t, tab));
           if (!list.length) return null;
           return (
             <section key={n} className="card overflow-hidden">
               <h3 className="px-4 pt-3 pb-1 text-[13px] font-bold text-ink-2" lang="ja">
-                ST{n}{st && `　${st[n - 1]}`}
+                ST{n}{st[n - 1] && `　${st[n - 1]}`}
               </h3>
               <div className="divide-y divide-line">
                 {list.map((t) => {

@@ -1,6 +1,6 @@
 /**
  * 課文音檔對時間（只在本機跑，不部署）：用 Whisper 聽寫課文音檔，和課本索引的課文逐字對齊，
- * 算出每句從幾秒播到幾秒，寫進 src/lib/lessonTiming.json（只有雜湊碼和秒數，沒有課文）。
+ * 每句按標點分成小段（lessonTiming.ts 的 phrases），算出每段從幾秒播到幾秒，寫進 src/lib/lessonTiming.json（只有雜湊碼和秒數，沒有課文）。
  *
  * 準備：
  *   whisper.cpp 原生版（~/dev/tools/whisper.cpp/build/bin/whisper-cli）和模型 models/ggml-large-v3-turbo.bin
@@ -9,6 +9,7 @@
  * 用法：
  *   npm run align-audio -- --lesson 1            （一課；可用逗號 1,2,3）
  *   npm run align-audio -- --all
+ *   --book 初級   初級（預設初中級）
  *   --track A08   只做這一軌      --force   重新聽寫（不用上次的 Whisper 結果）
  *
  * 輸出（audio-out/lesson-align/，不進 git）：mp3、Whisper 結果，和 report.csv（每句對到幾成、秒數）。
@@ -20,9 +21,9 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Client, isFullBlock } from "@notionhq/client";
 import { findChildPages } from "../src/lib/childPages";
-import { LESSON_AUDIO_PAGE, TEXTBOOK_INDEX_PARENTS } from "../src/lib/config";
-import { audioKey, LESSON_PLANS, lessonRows, parseIndexPage, type IndexBlock, type TranscriptLine } from "../src/lib/lessonAudio";
-import { isSeparator, lineHash, normalizeLine, trackLines, type TimingEntry, type TimingFile } from "../src/lib/lessonTiming";
+import { LESSON_AUDIO_PAGE, LESSON_AUDIO_PAGE_SHOKYU, TEXTBOOK_INDEX_PARENTS } from "../src/lib/config";
+import { audioKey, LESSON_PLANS, lessonRows, parseIndexPage, type AudioBook, type IndexBlock, type TranscriptLine } from "../src/lib/lessonAudio";
+import { isSeparator, lineHash, lineUnits, normalizeLine, trackLines, type TimingEntry, type TimingFile } from "../src/lib/lessonTiming";
 
 const argv = process.argv.slice(2);
 const flag = (name: string) => argv.includes(`--${name}`);
@@ -204,17 +205,20 @@ async function main() {
   if (!existsSync(MODEL)) die(`找不到模型：${MODEL}`);
   for (const d of ["mp3", "wav", "whisper"]) mkdirSync(join(OUT, d), { recursive: true });
 
+  const book: AudioBook = opt("book") === "初級" ? "初級" : "初中級";
   const lessons = flag("all") ? LESSON_PLANS.map((p) => p.n) : (opt("lesson") ?? "").split(",").filter(Boolean).map(Number);
   if (!lessons.length) die("要指定 --lesson N 或 --all");
   const only = opt("track");
 
   const urls: Record<string, string> = {};
-  for (const b of await allChildren(LESSON_AUDIO_PAGE))
+  for (const b of await allChildren(book === "初級" ? LESSON_AUDIO_PAGE_SHOKYU : LESSON_AUDIO_PAGE))
     if (b.type === "audio" && b.audio.type === "file") {
       const key = audioKey(b.audio.file.url);
       if (key) urls[key] = b.audio.file.url;
     }
-  const pages = (await findChildPages(TEXTBOOK_INDEX_PARENTS, allChildren)).filter((p) => p.title.startsWith("初中級課本索引"));
+  const pages = (await findChildPages(TEXTBOOK_INDEX_PARENTS, allChildren)).filter((p) =>
+    book === "初級" ? /^課本索引｜L\d/.test(p.title) : p.title.startsWith("初中級課本索引"),
+  );
 
   const timing: TimingFile = existsSync(TIMING) ? JSON.parse(readFileSync(TIMING, "utf8")) : {};
   const report: string[] = ["key,label,line,ratio,start,end,text"];
@@ -227,9 +231,10 @@ async function main() {
       continue;
     }
     const transcript = parseIndexPage((await allChildren(page.id)).map((b): IndexBlock => ({ type: b.type, text: richText(b), bold: boldPrefix(b) })));
-    for (const row of lessonRows(n, Object.keys(urls))) {
+    for (const row of lessonRows(n, Object.keys(urls), book)) {
       if (!row.key || (only && row.key !== only)) continue;
-      const lines = trackLines(row, transcript);
+      // 一小段一個時間（點一段只播那段）：小段當成一句來對
+      const lines: TranscriptLine[] = lineUnits(trackLines(row, transcript)).map((text) => ({ speaker: null, text }));
       const text = lines.filter((l) => !isSeparator(l)).map((l) => l.text.replace(/[（(][ぁ-ゖァ-ヺー]+[）)]/g, "")).join("");
       if (!text) {
         console.log(`L${n} ${row.key} ${row.label}：沒有課文，跳過`);

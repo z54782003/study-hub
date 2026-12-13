@@ -2,7 +2,7 @@ import "server-only";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { cache } from "react";
 import { isFullBlock } from "@notionhq/client";
-import { DS, EXAMS, GRAMMAR_ORDER, LESSON_AUDIO_PAGE, TEXTBOOK_INDEX_PARENTS, N3_BATCH_SIZE, N3_DUE_LIMIT, QUIZ_DAILY_LIMIT, TZ, W3_PARENT_PAGE } from "./config";
+import { DS, EXAMS, GRAMMAR_ORDER, LESSON_AUDIO_PAGE, LESSON_AUDIO_PAGE_SHOKYU, TEXTBOOK_INDEX_PARENTS, N3_BATCH_SIZE, N3_DUE_LIMIT, QUIZ_DAILY_LIMIT, TZ, W3_PARENT_PAGE } from "./config";
 import { addDays, diffDays, formatJP, isWeekend, todayISO } from "./dates";
 import { gradeWithAi } from "./ai";
 import { choiceQuestion } from "./choices";
@@ -14,7 +14,7 @@ import { byTime, eventsOnDay, nextEventDay, type CalendarEvent } from "./calenda
 import { GROUP_OF, VERB_CLASSES, conjugate, formsFor, parseVerb, type Verb, type VerbClass, type VerbForm } from "./conjugate";
 import { VOA_BASE, VOA_FEEDS, parseVoaArticle, parseVoaFeed, type VoaArticle, type VoaFeedKey, type VoaItem } from "./voa";
 import { TADOKU_URL, parseTadoku, parseTadokuBook, type TadokuBook, type TadokuDetail } from "./tadoku";
-import { audioKey, lessonRows, lessonTitle, parseIndexPage, parseTranscript, type AudioRow, type IndexBlock, type TranscriptPart } from "./lessonAudio";
+import { audioKey, lessonRows, lessonTitle, parseIndexPage, parseTranscript, type AudioBook, type AudioRow, type IndexBlock, type TranscriptPart } from "./lessonAudio";
 import { noteCallouts, parseNoteGrammar, type GrammarPoint, type NoteBlock, type NoteCallout, type Seg } from "./noteGrammar";
 import { EN_OTHER, EN_TOPICS, LESSON_COUNT, LEVELS, noteBizLessons } from "./reviewSource";
 import { findChildPages } from "./childPages";
@@ -1897,7 +1897,9 @@ async function allChildren(id: string) {
 async function loadLessonAudioIndex() {
   const urls: Record<string, string> = {};
   let expires = Infinity;
-  for (const b of await allChildren(LESSON_AUDIO_PAGE)) {
+  // 初中級、初級各一頁；初級的音檔代號有 S 開頭（SA08），兩本不會撞
+  const blocks = (await Promise.all([LESSON_AUDIO_PAGE, LESSON_AUDIO_PAGE_SHOKYU].map((id) => allChildren(id).catch(() => [])))).flat();
+  for (const b of blocks) {
     if (b.type === "audio" && b.audio.type === "file") {
       const key = audioKey(b.audio.file.url);
       if (key) urls[key] = b.audio.file.url;
@@ -1908,7 +1910,7 @@ async function loadLessonAudioIndex() {
   return { urls, expires: Number.isFinite(expires) ? expires : 0 };
 }
 
-const cachedLessonAudioIndex = unstable_cache(loadLessonAudioIndex, ["lesson-audio-index-v3"], { revalidate: 1800, tags: ["lesson-audio"] });
+const cachedLessonAudioIndex = unstable_cache(loadLessonAudioIndex, ["lesson-audio-index-v4"], { revalidate: 1800, tags: ["lesson-audio"] });
 
 /** 音檔網址：快取裡的還有 10 分鐘以上才用，否則直接向 Notion 重抓 */
 async function lessonAudioIndex(): Promise<{ urls: Record<string, string>; fresh: boolean }> {
@@ -1939,10 +1941,10 @@ async function textbookIndexPages(match: (title: string) => boolean) {
   return pages;
 }
 
-// 課文從「初中級課本索引｜L〇」讀（「できる日本語 初中級」課程頁的 toggle 裡，一課一頁）
+// 課文從「初中級課本索引｜L〇」／初級「課本索引｜L〇」讀（各課程頁的 toggle 裡，一課一頁）
 const cachedIndexPages = unstable_cache(
-  async () => textbookIndexPages((t) => t.startsWith("初中級課本索引")),
-  ["textbook-index-pages-v2"],
+  async (book: AudioBook) => textbookIndexPages((t) => (book === "初級" ? /^課本索引｜L\d/.test(t) : t.startsWith("初中級課本索引"))),
+  ["textbook-index-pages-v3"],
   { revalidate: 86400 },
 );
 
@@ -1966,12 +1968,12 @@ const cachedTranscript = unstable_cache(
 
 export type LessonAudio = { n: number; title: string; tracks: (AudioRow & { url: string | null })[]; transcript: TranscriptPart[] };
 
-export async function getLessonAudio(n: number): Promise<LessonAudio> {
+export async function getLessonAudio(n: number, book: AudioBook = "初中級"): Promise<LessonAudio> {
   if (useMock())
     return {
       n,
-      title: lessonTitle(n),
-      tracks: lessonRows(n, ["A01", "A02", "A08", "A09"]).map((t) => ({ ...t, url: t.key ? `/api/lesson-audio/${t.key}` : null })),
+      title: lessonTitle(n, book),
+      tracks: lessonRows(n, book === "初級" ? ["SA01", "SA02", "SA08"] : ["A01", "A02", "A08", "A09"], book).map((t) => ({ ...t, url: t.key ? `/api/lesson-audio/${t.key}` : null })),
       transcript: parseTranscript([
         { type: "heading_2", text: "聞いてみよう" },
         { type: "heading_3", text: "（場面）" },
@@ -1986,13 +1988,13 @@ export async function getLessonAudio(n: number): Promise<LessonAudio> {
       ]),
     };
   // 課本索引讀不到時，音檔照樣能聽
-  const [{ urls }, pages] = await Promise.all([cachedLessonAudioIndex(), cachedIndexPages().catch(() => [])]);
+  const [{ urls }, pages] = await Promise.all([cachedLessonAudioIndex(), cachedIndexPages(book).catch(() => [])]);
   // 網址本身會過期，頁面上只放自己的轉址路徑（播放時才換成有效網址）
   const page = pages.find((p) => new RegExp(`｜L${n}\\s`).test(p.title));
   return {
     n,
-    title: page?.title.match(new RegExp(`｜L${n}\\s+([^（(]+)`))?.[1].trim() || lessonTitle(n),
-    tracks: lessonRows(n, Object.keys(urls)).map((t) => ({ ...t, url: t.key ? `/api/lesson-audio/${t.key}` : null })),
+    title: page?.title.match(new RegExp(`｜L${n}\\s+([^（(]+)`))?.[1].trim() || lessonTitle(n, book),
+    tracks: lessonRows(n, Object.keys(urls), book).map((t) => ({ ...t, url: t.key ? `/api/lesson-audio/${t.key}` : null })),
     transcript: page
       ? await getPage(page.id)
           .then((p) => cachedTranscript(page.id, p.last_edited_time))

@@ -1,8 +1,14 @@
 // できる日本語 初中級 課文音檔：檔名 001–234 依課本順序排（每課：聞いてみよう全文 → ST1 チャレンジ各場面
 // → ST1 やってみよう → ST2 チャレンジ → ST2 やってみよう → 話読聞書）。音檔和課文都存在 Notion，這裡只有編號規則。
 
+import { SHOKYU_LESSONS } from "./shokyuAudio";
+
 export type TrackKind = "full" | "scene" | "task" | "read";
-export type Track = { no: number; kind: TrackKind; label: string; st?: 1 | 2 };
+export type Track = { no: number; kind: TrackKind; label: string; st?: number };
+
+/** 課文音檔的兩本課本：初中級（7012019）、初級（7008004，2026-12-13 加入） */
+export const AUDIO_BOOKS = ["初中級", "初級"] as const;
+export type AudioBook = (typeof AUDIO_BOOKS)[number];
 export type LessonPlan = { n: number; title: string; st: [string, string]; scenes: [string[], string[]]; tasks: [number, number] };
 
 const nums = (k: number) => Array.from({ length: k }, (_, i) => String(i + 1));
@@ -51,7 +57,12 @@ export function lessonTracks(n: number): Track[] {
   return [];
 }
 
-export const lessonTitle = (n: number) => LESSON_PLANS.find((p) => p.n === n)?.title ?? "";
+export const lessonTitle = (n: number, book: AudioBook = "初中級") =>
+  (book === "初級" ? SHOKYU_LESSONS : LESSON_PLANS).find((p) => p.n === n)?.title ?? "";
+
+/** 這課各 ST 的名稱 */
+export const lessonSts = (n: number, book: AudioBook = "初中級"): string[] =>
+  (book === "初級" ? SHOKYU_LESSONS.find((p) => p.n === n)?.st : LESSON_PLANS.find((p) => p.n === n)?.st) ?? [];
 
 /**
  * 光碟版音檔（7012019_DiscA_01.mp3…）：A 片＝第 1–5 課、B 片＝第 6–10 課、C 片＝第 11–15 課。
@@ -71,11 +82,12 @@ export const DISC_TRACKS: Record<string, number[]> = Object.fromEntries(
   }),
 );
 
-/** Notion 音檔網址 → 音檔代號：光碟版「7012019_DiscA_08.mp3」→「A08」；舊的「030_v3.mp3」→「030」 */
+/** Notion 音檔網址 → 音檔代號：光碟版「7012019_DiscA_08.mp3」→「A08」；初級「7008004_DiscA_08.mp3」→「SA08」；
+ *  舊的「030_v3.mp3」→「030」 */
 export function audioKey(url: string): string | null {
   const name = decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "");
-  const disc = /_Disc([ABC])_(\d+)\.mp3$/i.exec(name);
-  if (disc) return `${disc[1].toUpperCase()}${disc[2].padStart(2, "0")}`;
+  const disc = /(?:^|\D)(\d{7})?_Disc([ABC])_(\d+)\.mp3$/i.exec(name);
+  if (disc) return `${disc[1] === "7008004" ? "S" : ""}${disc[2].toUpperCase()}${disc[3].padStart(2, "0")}`;
   const no = trackNumber(url);
   return no ? String(no).padStart(3, "0") : null;
 }
@@ -88,7 +100,8 @@ export type AudioRow = Track & { id: string; key: string | null; parts: Track[];
 
 /** 一課的播放列：同一個音檔的幾段合成一列（やってみよう 1〜3）、一段分成兩個音檔就分兩列（前半／後半）；
  *  keys＝Notion 裡有的音檔代號 */
-export function lessonRows(n: number, keys: Iterable<string>): AudioRow[] {
+export function lessonRows(n: number, keys: Iterable<string>, book: AudioBook = "初中級"): AudioRow[] {
+  if (book === "初級") return shokyuRows(n, new Set(keys));
   const keysOf = new Map<number, string[]>();
   for (const k of keys) for (const no of keyTracks(k)) keysOf.set(no, [...(keysOf.get(no) ?? []), k].sort());
   const rows: AudioRow[] = [];
@@ -103,6 +116,24 @@ export function lessonRows(n: number, keys: Iterable<string>): AudioRow[] {
   const half = (p: [number, number]) => (p[1] === 2 ? (p[0] === 1 ? "（前半）" : "（後半）") : `（${p[0]}/${p[1]}）`);
   for (const r of rows) r.label = mergeLabels(r.parts.map((p) => p.label)) + (r.part ? half(r.part) : "");
   return rows;
+}
+
+/** 初級：一軌一列（shokyuAudio.ts 的對照）；「ST1 2-1」→ チャレンジ 2-1、「ST2 やってみよう［上］ 1」→ やってみよう［上］ 1 */
+function shokyuRows(n: number, have: Set<string>): AudioRow[] {
+  const lesson = SHOKYU_LESSONS.find((l) => l.n === n);
+  if (!lesson) return [];
+  const disc = n <= 5 ? "A" : n <= 10 ? "B" : "C";
+  return lesson.tracks.map(([no, ...heads]) => {
+    const key = `S${disc}${String(no).padStart(2, "0")}`;
+    const parts: Track[] = heads.length
+      ? heads.map((h) => {
+          const [, st, rest] = /^ST(\d+) (.+)$/.exec(h) ?? [, "1", h];
+          const task = rest.startsWith("やってみよう");
+          return { no, kind: task ? "task" : "scene", st: Number(st), label: task ? rest : `チャレンジ ${rest}` };
+        })
+      : [{ no, kind: "full", label: "聞いてみよう（全文）" }];
+    return { ...parts[0], id: key, key: have.has(key) ? key : null, parts, label: mergeLabels(parts.map((p) => p.label)) };
+  });
 }
 
 /** 「やってみよう 1」「やってみよう 3」→「やってみよう 1〜3」 */
@@ -155,8 +186,8 @@ export function parseIndexPage(blocks: IndexBlock[]): TranscriptPart[] {
     const body = (bold && b.text.startsWith(bold) ? b.text.slice(bold.length) : b.text).replace(/^[：:]\s*/, "");
     if (mode === "listen") {
       if (bold) out.push({ type: "heading_3", text: bold.replace(/[：:]$/, "") });
-      // 整理用的註記（（頁面排版：…））不是課文
-      if (/^[（(]頁面/.test(body.trim())) continue;
+      // 整理用的註記（（頁面排版：…））、初級頁的生詞註記（新詞：…／新出：…）、貼進來的其他段落（---…）不是課文
+      if (/^[（(]頁面|^(?:新詞|新出)[：:]|^---/.test(body.trim())) continue;
       for (const line of body.split("／")) out.push({ type: "paragraph", text: line.trim() === "…" ? "⋮" : line });
     } else if (bold.startsWith("短文")) {
       const title = /「(.+?)」/.exec(bold)?.[1];

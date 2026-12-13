@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { lessonRows, type TranscriptPart } from "./lessonAudio";
-import { lineHash, matchCues, normalizeLine, trackLines, type TimingEntry } from "./lessonTiming";
+import { audioKey, lessonRows, type TranscriptPart } from "./lessonAudio";
+import { lineHash, lineUnits, matchCues, normalizeLine, phrases, trackLines, type TimingEntry } from "./lessonTiming";
 
 describe("normalizeLine / lineHash", () => {
   it("拿掉振假名讀音、標點，片假名換平假名", () => {
@@ -53,5 +53,58 @@ describe("trackLines", () => {
   it("チャレンジ對到同名的スクリプト；一軌好幾段用＊＊＊接起來", () => {
     expect(trackLines(rows.find((r) => r.key === "A02")!, transcript).map((l) => l.text)).toEqual(["場面1"]);
     expect(trackLines(rows.find((r) => r.key === "A08")!, transcript).map((l) => l.text)).toEqual(["や1", "＊＊＊", "や2"]);
+  });
+});
+
+describe("phrases", () => {
+  it("按標點切，標點跟著前一段", () => {
+    expect(phrases("あのう、アルバイトの雑誌（ざっし）を見（み）て、山田さんはいらっしゃいますか。")).toEqual([
+      "あのう、",
+      "アルバイトの雑誌（ざっし）を見（み）て、",
+      "山田さんはいらっしゃいますか。",
+    ]);
+  });
+  it("連續標點、全形空白跟著前一段；沒有字的「……」併到下一段；括號裡不切", () => {
+    expect(phrases("ここ！　ここ！　見えますかー。")).toEqual(["ここ！　", "ここ！　", "見えますかー。"]);
+    expect(phrases("……あのう、すみません")).toEqual(["……あのう、", "すみません"]);
+    expect(phrases("（私（わたし）は、）学生です。")).toEqual(["（私（わたし）は、）学生です。"]);
+    expect(phrases("⋮")).toEqual(["⋮"]);
+  });
+  it("lineUnits／matchCues 一段一個秒數", () => {
+    const lines = [{ speaker: "A", text: "はい、そうです。" }, { speaker: null, text: "＊＊＊" }, { speaker: "B", text: "どうも。" }];
+    expect(lineUnits(lines)).toEqual(["はい、", "そうです。", "＊＊＊", "どうも。"]);
+    const entries: TimingEntry[] = [
+      [lineHash("はい"), 0, 1],
+      [lineHash("そうです"), 1, 2],
+      [lineHash("どうも"), 3, 4],
+    ];
+    expect(matchCues(lines, entries)).toEqual([{ start: 0, end: 1 }, { start: 1, end: 2 }, null, { start: 3, end: 4 }]);
+  });
+});
+
+describe("初級", () => {
+  it("一軌一列，key 加 S；好幾段共用一軌就合成一列", () => {
+    const rows = lessonRows(1, ["SA01", "SA02", "SA08"], "初級");
+    expect(rows[0]).toMatchObject({ key: "SA01", kind: "full" });
+    expect(rows[1]).toMatchObject({ key: "SA02", kind: "scene", st: 1, label: "チャレンジ 1" });
+    expect(rows.find((r) => r.id === "SA03")?.key).toBeNull();
+    expect(lessonRows(11, [], "初級").find((r) => r.id === "SC07")).toMatchObject({ kind: "task", label: "やってみよう 1〜2" });
+  });
+  it("audioKey 分得出兩本", () => {
+    expect(audioKey("https://x/7008004_DiscB_05.mp3")).toBe("SB05");
+    expect(audioKey("https://x/7012019_DiscB_05.mp3")).toBe("B05");
+  });
+});
+
+describe("parseIndexPage（初級）", () => {
+  it("もう一度聞こう 底下的生詞註記、貼錯的段落不算課文", async () => {
+    const { parseIndexPage } = await import("./lessonAudio");
+    const parts = parseIndexPage([
+      { type: "heading_2", text: "もう一度聞こう（p.30）" },
+      { type: "paragraph", text: "パク：こんにちは。／カルロス：あ、こんにちは。" },
+      { type: "paragraph", text: "新詞：わあ（哇）" },
+      { type: "paragraph", text: "---n## 📘 文法ノート" },
+    ]);
+    expect(parts[0].scenes.flatMap((s) => s.lines).map((l) => l.text)).toEqual(["こんにちは。", "あ、こんにちは。"]);
   });
 });
