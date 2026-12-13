@@ -16,7 +16,7 @@
  * 同名 .html 留在 vocab-pdf-out/ 方便除錯。
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { Client, isFullPage } from "@notionhq/client";
@@ -192,7 +192,15 @@ async function main() {
   const pdf = resolve(opt("out") ?? join(existsSync(bookDir) ? bookDir : OUT, `${book}單字表_${range}.pdf`));
   const html = join(OUT, basename(pdf).replace(/\.pdf$/i, "") + ".html");
   writeFileSync(html, vocabPdfHtml(out, { sentences: flag("sentences"), footer: `できる日本語 ${book}｜每課單字表` }));
-  execFileSync(CHROME, ["--headless=new", "--disable-gpu", "--no-pdf-header-footer", `--print-to-pdf=${pdf}`, `file://${html}`], { stdio: "ignore" });
+  // Chrome 沒有「文件」資料夾的權限（macOS 隱私保護），寫進去會默默失敗：先印到 vocab-pdf-out/，再由這支腳本複製過去
+  const tmp = resolve(OUT, basename(pdf));
+  if (tmp !== pdf) rmSync(tmp, { force: true });
+  execFileSync(CHROME, ["--headless=new", "--disable-gpu", "--no-pdf-header-footer", `--print-to-pdf=${tmp}`, `file://${resolve(html)}`], { stdio: "ignore" });
+  if (!existsSync(tmp)) die(`Chrome 沒有產生 PDF：${tmp}`);
+  if (tmp !== pdf) {
+    copyFileSync(tmp, pdf);
+    rmSync(tmp);
+  }
   const words: PdfWord[] = out.flatMap((l) => l.sections.flatMap((s) => s.words));
   console.log(`\n✓ ${pdf}（${out.length} 課、${words.length} 語）`);
 }
