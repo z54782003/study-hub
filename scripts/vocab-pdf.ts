@@ -11,12 +11,14 @@
  *   npx tsx scripts/vocab-pdf.ts --book 初中級 --lessons 1-15
  *   npx tsx scripts/vocab-pdf.ts --book 初中級 --lessons 13 --sentences   （加課本原句）
  *   --extra   加上課堂補充（單字庫有、課本單字表沒有的字；預設只放課本的字）
- *   --out 檔名.pdf   預設 vocab-pdf-out/<書>單字表_L<起>-L<迄>.pdf
- * 輸出在 vocab-pdf-out/（不進 git：內容是課本單字，有版權）；同名 .html 留著方便除錯。
+ *   --out 檔名.pdf   預設 ~/Documents/學習資料/日本語/できる日本語 <書>/05 產出/<書>單字表_L<起>-L<迄>.pdf
+ *                    （沒有這個資料夾就放 vocab-pdf-out/，不進 git：內容是課本單字，有版權）
+ * 同名 .html 留在 vocab-pdf-out/ 方便除錯。
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
 import { Client, isFullPage } from "@notionhq/client";
 import type { PageObjectResponse } from "@notionhq/client";
 import { findChildPages, type TreeBlock } from "../src/lib/childPages";
@@ -185,8 +187,10 @@ async function main() {
 
   mkdirSync(OUT, { recursive: true });
   const range = out.length === 1 ? `L${out[0].lesson}` : `L${out[0].lesson}-L${out.at(-1)!.lesson}`;
-  const pdf = resolve(opt("out") ?? join(OUT, `${book}單字表_${range}.pdf`));
-  const html = pdf.replace(/\.pdf$/i, "") + ".html";
+  // 預設存到教材資料夾的「05 產出」（Notion 助教手冊「新教材導入流程」定的位置），沒有這個資料夾才放 vocab-pdf-out/
+  const bookDir = join(homedir(), "Documents/學習資料/日本語", `できる日本語 ${book}`, "05 產出");
+  const pdf = resolve(opt("out") ?? join(existsSync(bookDir) ? bookDir : OUT, `${book}單字表_${range}.pdf`));
+  const html = join(OUT, basename(pdf).replace(/\.pdf$/i, "") + ".html");
   writeFileSync(html, vocabPdfHtml(out, { sentences: flag("sentences"), footer: `できる日本語 ${book}｜每課單字表` }));
   execFileSync(CHROME, ["--headless=new", "--disable-gpu", "--no-pdf-header-footer", `--print-to-pdf=${pdf}`, `file://${html}`], { stdio: "ignore" });
   const words: PdfWord[] = out.flatMap((l) => l.sections.flatMap((s) => s.words));
