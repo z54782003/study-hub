@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gen-audio": "tsx scripts/gen-audio.ts",
-    "align-audio": "tsx scripts/align-lesson-audio.ts"
+    "align-audio": "tsx scripts/align-lesson-audio.ts",
+    "vocab-pdf": "tsx scripts/vocab-pdf.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

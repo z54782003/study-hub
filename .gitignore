@@ -10,3 +10,5 @@ public/mock.mp4
 public/mock.webm
 # 日文發音音檔腳本的輸出（scripts/gen-audio.ts）
 audio-out/
+# 每課單字表 PDF（scripts/vocab-pdf.ts）
+vocab-pdf-out/
