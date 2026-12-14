@@ -82,20 +82,26 @@ export function phrases(text: string): string[] {
 /** 這些行拆成的小段（分隔行自己一段），順序跟 matchCues 的結果一一對應 */
 export const lineUnits = (lines: TranscriptLine[]): string[] => lines.flatMap((l) => (isSeparator(l) ? [l.text] : phrases(l.text)));
 
-/** 每一小段的秒數：依順序找雜湊碼一樣的那一筆（中間插了新句子，後面的照樣對得上）；回傳跟 lineUnits 一一對應 */
+/** 每一小段的秒數：課文小段和 json 兩串雜湊碼做最長共同子序列，對到最多段（中間插了新句子、或某段當初沒給秒數，
+ *  都不會讓後面整串錯開；以前依序往後找，一段短句「あ、」沒秒數就跳去對後面的「あ、」，中間全落空）；回傳跟 lineUnits 一一對應 */
 export function matchCues(lines: TranscriptLine[], entries: TimingEntry[] | undefined): (Cue | null)[] {
   const units = lines.flatMap((l) => (isSeparator(l) ? [null] : phrases(l.text)));
   if (!entries?.length) return units.map(() => null);
-  let from = 0;
-  return units.map((u) => {
-    if (u === null) return null;
-    const h = lineHash(u);
-    for (let i = from; i < entries.length; i++) {
-      if (entries[i][0] === h) {
-        from = i + 1;
-        return { start: entries[i][1], end: entries[i][2] };
-      }
-    }
-    return null;
-  });
+  const hs = units.map((u) => (u === null ? null : lineHash(u)));
+  const n = hs.length, m = entries.length;
+  // dp[i][j]：units[i..]、entries[j..] 最多對到幾段
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      dp[i][j] = hs[i] !== null && hs[i] === entries[j][0] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out: (Cue | null)[] = units.map(() => null);
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (hs[i] !== null && hs[i] === entries[j][0] && dp[i][j] === dp[i + 1][j + 1] + 1) {
+      out[i] = { start: entries[j][1], end: entries[j][2] };
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  return out;
 }

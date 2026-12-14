@@ -28,6 +28,16 @@ describe("matchCues", () => {
     const more = [lines[0], { speaker: "B", text: "新しい" }, lines[2], lines[3]];
     expect(matchCues(more, entries)).toEqual([{ start: 0, end: 1 }, null, { start: 1, end: 2 }, { start: 2, end: 3 }]);
   });
+  it("一段短句當初沒給秒數、後面又出現同一句：不跳去對後面那句，中間照樣對得上", () => {
+    const ls = ["あ", "一", "二", "あ", "三"].map((text) => ({ speaker: null, text }));
+    const es: TimingEntry[] = [
+      [lineHash("一"), 1, 2],
+      [lineHash("二"), 2, 3],
+      [lineHash("あ"), 3, 4],
+      [lineHash("三"), 4, 5],
+    ];
+    expect(matchCues(ls, es)).toEqual([null, { start: 1, end: 2 }, { start: 2, end: 3 }, { start: 3, end: 4 }, { start: 4, end: 5 }]);
+  });
   it("句子改了就不能點，沒有秒數資料全部 null", () => {
     expect(matchCues([{ speaker: "A", text: "一番" }], entries)).toEqual([null]);
     expect(matchCues(lines, undefined)).toEqual([null, null, null, null]);
@@ -103,6 +113,7 @@ describe("parseIndexPage（初級）", () => {
       { type: "heading_2", text: "もう一度聞こう（p.30）" },
       { type: "paragraph", text: "パク：こんにちは。／カルロス：あ、こんにちは。" },
       { type: "paragraph", text: "新詞：わあ（哇）" },
+      { type: "paragraph", text: "單字：お願いします" },
       { type: "paragraph", text: "---n## 📘 文法ノート" },
     ]);
     expect(parts[0].scenes.flatMap((s) => s.lines).map((l) => l.text)).toEqual(["こんにちは。", "あ、こんにちは。"]);

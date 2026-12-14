@@ -186,8 +186,8 @@ export function parseIndexPage(blocks: IndexBlock[]): TranscriptPart[] {
     const body = (bold && b.text.startsWith(bold) ? b.text.slice(bold.length) : b.text).replace(/^[：:]\s*/, "");
     if (mode === "listen") {
       if (bold) out.push({ type: "heading_3", text: bold.replace(/[：:]$/, "") });
-      // 整理用的註記（（頁面排版：…））、初級頁的生詞註記（新詞：…／新出：…）、貼進來的其他段落（---…）不是課文
-      if (/^[（(]頁面|^(?:新詞|新出)[：:]|^---/.test(body.trim())) continue;
+      // 整理用的註記（（頁面排版：…））、初級頁的生詞註記（新詞：…／新出：…／單字：…）、貼進來的其他段落（---…）不是課文
+      if (/^[（(]頁面|^(?:新詞|新出|單字|単語)[：:]|^---/.test(body.trim())) continue;
       for (const line of body.split("／")) out.push({ type: "paragraph", text: line.trim() === "…" ? "⋮" : line });
     } else if (bold.startsWith("短文")) {
       const title = /「(.+?)」/.exec(bold)?.[1];
