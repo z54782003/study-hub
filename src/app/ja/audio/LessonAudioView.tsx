@@ -151,7 +151,7 @@ const tabsFor = (stCount: number): { id: Tab; label: string }[] => [
   { id: "read", label: "話読聞書" },
 ];
 const inTab = (t: Track, tab: Tab) =>
-  tab === "full" ? t.kind === "full" : tab === "read" ? t.kind === "read" : `st${t.st}${t.kind === "task" ? "task" : ""}` === tab;
+  tab === "full" ? t.kind === "full" : tab === "read" ? t.kind === "read" || t.kind === "story" : `st${t.st}${t.kind === "task" ? "task" : ""}` === tab;
 
 export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[]; transcript: TranscriptPart[]; st: string[]; book: AudioBook }) {
   const [current, setCurrent] = useState<string | null>(null);
@@ -200,6 +200,7 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
   const part = (name: string) => transcript.find((p) => p.heading.includes(name));
   const full = tracks.filter((t) => t.kind === "full");
   const read = tracks.filter((t) => t.kind === "read");
+  const storyRow = tracks.find((t) => t.kind === "story");
   const listen = part("聞いて");
   const story = part("話読聞書");
   // チャレンジ／やってみよう各音檔的スクリプト（課本索引「## 音檔スクリプト」底下，一軌好幾段就接起來）、
@@ -279,7 +280,7 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
           );
         })}
 
-        {tab === "read" && read.length > 0 && (
+        {tab === "read" && (read.length > 0 || storyRow) && (
           <div className="card overflow-hidden">
             {read.map(row)}
             {readScript.length > 0 && (
@@ -288,9 +289,11 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
                 <Lines lines={readScript} play={playOf(read[0])} />
               </Reveal>
             )}
+            {storyRow && row(storyRow)}
             {story && (
               <Reveal label="看短文">
-                <Transcript part={story} />
+                <TapHint t={storyRow} />
+                <Transcript part={story} play={playOf(storyRow)} />
               </Reveal>
             )}
           </div>

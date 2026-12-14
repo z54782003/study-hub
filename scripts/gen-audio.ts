@@ -15,6 +15,7 @@
  *   npm run gen-audio -- --lesson "初中級 L1" --speaker 春日部つむぎ
  *       產生並上傳一課；--dry-run 只比對讀音、出報告，不合成也不上傳。
  *   npm run gen-audio -- --all --speaker 春日部つむぎ
+ *   npm run gen-audio -- --story --speaker 春日部つむぎ  （話読聞書短文的朗讀：一課一個 mp3，放在課文音檔頁，秒數寫進 lessonTiming.json；--book 初級 只做一本、--lesson 3 只做一課）
  *   npm run gen-audio -- --biz --speaker 春日部つむぎ    （ビジネス講義的スクリプト・範例會話每句一個音檔，放在講義頁的「發音檔」欄）
  *   npm run gen-audio -- --kanji --speaker 春日部つむぎ   （漢字庫「例詞」每一行一個音檔，放在漢字頁的「發音檔」欄）
  *       全部日文單字。可以隨時 Ctrl-C，做完手上那個字就停；再跑一次會從沒做完的接著做
@@ -79,6 +80,10 @@ import {
   type AudioSource,
 } from "../src/lib/jaAudioFiles";
 import { bizSpeechLines, bizSpeechText, parseBizPage, type BizBlock } from "../src/lib/biz";
+import { findChildPages } from "../src/lib/childPages";
+import { LESSON_AUDIO_PAGE, LESSON_AUDIO_PAGE_SHOKYU, TEXTBOOK_INDEX_PARENTS } from "../src/lib/config";
+import { AUDIO_BOOKS, audioKey, parseIndexPage, storyKey, type AudioBook, type IndexBlock } from "../src/lib/lessonAudio";
+import { lineHash, lineUnits, trackLines, type TimingEntry, type TimingFile } from "../src/lib/lessonTiming";
 
 const VOCAB_DS = "e4612b22-a490-4ba2-9ef5-11b2f07f8ccb";
 const VOICEVOX = process.env.VOICEVOX_URL ?? "http://localhost:50021";
@@ -283,6 +288,7 @@ async function makeSentence(text: string, sp: Speaker, synth: boolean, shape?: {
     done,
     engine: engineReading(q.accent_phrases) + (q2 !== q ? ` → ${engineReading(q2.accent_phrases)}` : ""),
     input: sentenceInput(segs, plan.override, plan.hira),
+    phrases: q2.accent_phrases,
     wav: synth ? await synthesis(q2, sp) : null,
   };
 }
@@ -666,6 +672,200 @@ async function runBiz(notion: Client, speakerName: string) {
   console.log(`\n完成：這次上傳 ${made} 個檔\n報告：${report}`);
 }
 
+// ── 話読聞書短文的朗讀（--story）─────────────────────────
+
+/** VOICEVOX 的 wav（16-bit mono）→ PCM 資料 */
+function pcmOf(wav: Buffer): Buffer {
+  let i = 12;
+  while (i + 8 <= wav.length) {
+    const id = wav.toString("ascii", i, i + 4);
+    const size = wav.readUInt32LE(i + 4);
+    if (id === "data") return wav.subarray(i + 8, i + 8 + size);
+    i += 8 + size + (size % 2);
+  }
+  throw new Error("wav 裡找不到 data");
+}
+function wavOf(pcm: Buffer, rate: number): Buffer {
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0);
+  h.writeUInt32LE(36 + pcm.length, 4);
+  h.write("WAVEfmt ", 8);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write("data", 36);
+  h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+const silence = (sec: number) => Buffer.alloc(Math.round(sec * SYNTH.outputSamplingRate) * 2);
+
+/** 文字裡會讓引擎停頓的地方有幾處：「、」、句中的「？！」、前面有字的「「『」、後面還有字的「」』」，連在一起的算一處 */
+function pauseGroups(text: string, whole: string): number {
+  const plain = (t: string) => t.replace(/([一-龯々〆ヶ])（[ぁ-ゖァ-ヺー]+）/g, "$1");
+  const t = plain(text);
+  const total = plain(whole).replace(/[。？！?!」』\s]+$/, "").length;
+  let n = 0;
+  let prev = false;
+  [...t].forEach((c, i) => {
+    const hit = c === "、" || ((c === "？" || c === "！") && i < total) || ((c === "「" || c === "『") && i > 0) || ((c === "」" || c === "』") && i < total);
+    if (hit && !prev) n++;
+    prev = hit;
+  });
+  return n;
+}
+
+/** 一句（好幾個小段）的每段在這句 wav 裡的起訖秒：引擎的停頓（pause_mora）照文字對到「、」，用那個停頓當小段的分界；
+ *  停頓數和文字對不上就回 null（改成一段一段合成） */
+function unitTimes(phrases: AccentPhrase[], units: string[], total: number): [number, number][] | null {
+  const len = (m: Mora | null) => (m ? (m.consonant_length ?? 0) + m.vowel_length : 0);
+  let t = SYNTH.prePhonemeLength;
+  const pauses: [number, number][] = [];
+  for (const p of phrases) {
+    for (const m of p.moras) t += len(m);
+    if (p.pause_mora) {
+      pauses.push([t, t + len(p.pause_mora)]);
+      t += len(p.pause_mora);
+    }
+  }
+  if (units.length === 1) return [[0, total]];
+  const whole = units.join("");
+  if (pauses.length !== pauseGroups(whole, whole) || Math.abs(t + SYNTH.postPhonemeLength - total) > 0.15) return null;
+  const out: [number, number][] = [];
+  let start = 0;
+  for (let i = 0; i < units.length - 1; i++) {
+    const k = pauseGroups(units.slice(0, i + 1).join(""), whole) - 1;
+    const [a, b] = pauses[k] ?? [];
+    if (a === undefined || a <= start) return null;
+    out.push([start, a + 0.05]);
+    start = Math.max(a + 0.05, b - 0.05);
+  }
+  out.push([start, total]);
+  return out;
+}
+
+/** 每課課本索引的話読聞書短文 → 一個 mp3（{書號}_Tanbun_{課}_{雜湊}.mp3，放在課文音檔頁）；
+ *  合成時記下每個小段（lineUnits，跟頁面上能點的一樣）的秒數，寫進 lessonTiming.json，不必再用 Whisper 對時間 */
+async function runStory(notion: Client, speakerName: string) {
+  const dry = flag("dry-run");
+  const force = flag("force");
+  const sp = await findSpeaker(speakerName);
+  const books = (opt("book") ? [opt("book")] : AUDIO_BOOKS) as AudioBook[];
+  const only = opts("lesson").map(Number);
+  const gen = genHash({ rules: JA_AUDIO_RULES, speaker: [sp.name, sp.id], synth: SYNTH, table: FIXED_READINGS, sayAs: SAY_AS_JA, story: 1 });
+  const TIMING = "src/lib/lessonTiming.json";
+  const timing: TimingFile = existsSync(TIMING) ? JSON.parse(readFileSync(TIMING, "utf8")) : {};
+  const children = async (id: string) => {
+    const out: Record<string, any>[] = [];
+    let cursor: string | undefined;
+    do {
+      const res = await retry("讀取頁面", () => notion.blocks.children.list({ block_id: id, start_cursor: cursor, page_size: 100 }));
+      out.push(...(res.results as Record<string, any>[]));
+      cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
+    } while (cursor);
+    return out;
+  };
+  const rich = (b: Record<string, any>) => (b[b.type]?.rich_text ?? []) as { plain_text: string; annotations: { bold: boolean } }[];
+  const boldOf = (b: Record<string, any>) => {
+    const out: string[] = [];
+    for (const r of rich(b)) {
+      if (!r.annotations.bold) break;
+      out.push(r.plain_text);
+    }
+    return out.join("");
+  };
+  const report: string[][] = [];
+  console.log(`語者：${sp.name}，短文設定雜湊 ${gen}${dry ? "，只合成不上傳" : ""}`);
+  const index = await findChildPages(TEXTBOOK_INDEX_PARENTS, children as never);
+  for (const book of books) {
+    const audioPage = book === "初級" ? LESSON_AUDIO_PAGE_SHOKYU : LESSON_AUDIO_PAGE;
+    const code = book === "初級" ? "7008004" : "7012019";
+    const existing = (await children(audioPage)).filter((b) => b.type === "audio" && b.audio.type === "file");
+    const pages = index.filter((p) => (book === "初級" ? /^課本索引｜L\d/.test(p.title) : p.title.startsWith("初中級課本索引")));
+    for (let n = 1; n <= 15; n++) {
+      if (only.length && !only.includes(n)) continue;
+      const page = pages.find((p) => new RegExp(`L${n}(?!\\d)`).test(p.title));
+      if (!page) {
+        console.warn(`${book} L${n}：找不到課本索引頁，跳過`);
+        continue;
+      }
+      const transcript = parseIndexPage((await children(page.id)).map((b): IndexBlock => ({ type: b.type, text: rich(b).map((r) => r.plain_text).join(""), bold: boldOf(b) })));
+      const key = storyKey(n, book);
+      const lines = trackLines({ kind: "story", parts: [] }, transcript);
+      if (!lines.length) {
+        console.log(`${book} L${n}：沒有短文，跳過`);
+        continue;
+      }
+      const name = `${code}_Tanbun_${String(n).padStart(2, "0")}_${genHash({ text: lines.map((l) => l.text), gen })}.mp3`;
+      const mine = existing.filter((b) => audioKey(b.audio.file.url) === key);
+      const fileName = (b: Record<string, any>) => decodeURIComponent(new URL(b.audio.file.url).pathname.split("/").pop() ?? "");
+      if (!force && mine.some((b) => fileName(b) === name) && timing[key]) {
+        console.log(`${book} L${n}：Notion 上已有、沒變（略過）`);
+        continue;
+      }
+      // 一行（一篇短文）照句號分句；一句整句合成（語調自然），再用停頓位置切小段
+      const pcm: Buffer[] = [];
+      const entries: TimingEntry[] = [];
+      let offset = 0;
+      let split = 0;
+      const push = (buf: Buffer) => {
+        pcm.push(buf);
+        offset += buf.length / 2 / SYNTH.outputSamplingRate;
+      };
+      for (const [li, line] of lines.entries()) {
+        if (li) push(silence(0.8));
+        const units = lineUnits([line]);
+        const sentences: string[][] = [];
+        for (const u of units) {
+          // 「あれ！」と… の「！」」不算句尾
+          if (!sentences.length || /(?:。[」』）)]*|[？！?!])\s*$/.test(sentences.at(-1)!.at(-1)!)) sentences.push([]);
+          sentences.at(-1)!.push(u);
+        }
+        for (const [si, us] of sentences.entries()) {
+          if (si) push(silence(0.25));
+          const r = await makeSentence(us.join(""), sp, true);
+          const body = pcmOf(r.wav!);
+          const times = unitTimes(r.phrases as AccentPhrase[], us, body.length / 2 / SYNTH.outputSamplingRate);
+          if (times) {
+            times.forEach(([a, b], i) => {
+              entries.push([lineHash(us[i]), +(offset + a).toFixed(2), +(offset + b).toFixed(2)]);
+              report.push([key, us[i], (offset + a).toFixed(2), (offset + b).toFixed(2)]);
+            });
+            push(body);
+          } else {
+            split++;
+            for (const u of us) {
+              const w = pcmOf((await makeSentence(u, sp, true)).wav!);
+              entries.push([lineHash(u), +offset.toFixed(2), +(offset + w.length / 2 / SYNTH.outputSamplingRate).toFixed(2)]);
+              report.push([key, u, offset.toFixed(2), (offset + w.length / 2 / SYNTH.outputSamplingRate).toFixed(2)]);
+              push(w);
+            }
+          }
+        }
+      }
+      const mp3 = toMp3(wavOf(Buffer.concat(pcm), SYNTH.outputSamplingRate));
+      const listen = join(OUT, "files", "短文", book, `L${String(n).padStart(2, "0")}.mp3`);
+      mkdirSync(join(listen, ".."), { recursive: true });
+      writeFileSync(listen, mp3);
+      timing[key] = entries;
+      if (!dry) {
+        const id = await uploadMp3(notion, mp3, name);
+        await retry("加音檔", () => notion.blocks.children.append({ block_id: audioPage, children: [{ type: "audio", audio: { type: "file_upload", file_upload: { id } } }] } as never));
+        // 舊版的短文音檔（文字或設定改了）拿掉
+        for (const b of mine) await retry("移除舊音檔", () => notion.blocks.delete({ block_id: b.id }));
+      }
+      console.log(`${book} L${n}：${entries.length} 小段，${offset.toFixed(1)} 秒${split ? `（${split} 句停頓對不上，改一段一段合成）` : ""}${dry ? "" : "，已上傳"}`);
+    }
+  }
+  const sorted = Object.fromEntries(Object.entries(timing).sort(([x], [y]) => x.localeCompare(y)));
+  writeFileSync(TIMING, `${JSON.stringify(sorted).replace(/\],"/g, '],\n"')}\n`);
+  writeCsv(join(OUT, "files", "短文", "report.csv"), ["key", "text", "start", "end"], report);
+  console.log(`\n寫入 ${TIMING}；試聽檔在 ${join(OUT, "files", "短文")}`);
+}
+
 // ── 進入點 ───────────────────────────────────────────
 
 async function main() {
@@ -682,6 +882,11 @@ async function main() {
   const notion = token ? new Client({ auth: token }) : null;
   if (flag("voice-test")) return voiceTest(notion);
   if (!notion) die("沒有 NOTION_TOKEN（放在 study-hub 的 .env.local）");
+  if (flag("story")) {
+    const sk = opt("speaker");
+    if (!sk) die(`要指定 --speaker（例如 ${VOICE_TEST_SPEAKERS.join("、")}）`);
+    return runStory(notion, sk);
+  }
   if (flag("biz")) {
     const sk = opt("speaker");
     if (!sk) die(`要指定 --speaker（例如 ${VOICE_TEST_SPEAKERS.join("、")}）`);

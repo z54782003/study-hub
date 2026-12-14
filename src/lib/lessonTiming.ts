@@ -35,10 +35,12 @@ type Scene = TranscriptPart["scenes"][number];
 
 /** 這一列音檔對應的課文（跟課文音檔頁顯示的一樣）：
  *  全文＝聞いてみよう／チャレンジ・やってみよう＝課本索引的スクリプト（一軌好幾段就用＊＊＊接起來）／
- *  話讀聞書＝對話スクリプト（L7、L10；短文不算，它不是逐句排的） */
+ *  話讀聞書＝對話スクリプト（L7、L10）；短文朗讀＝話読聞書短文（VOICEVOX 合成時記下每段秒數，scripts/gen-audio.ts --story） */
 export function trackLines(row: Pick<AudioRow, "kind" | "st" | "parts">, transcript: TranscriptPart[]): TranscriptLine[] {
   const flat = (scenes: Scene[]) => scenes.flatMap((s) => s.lines);
   if (row.kind === "full") return flat(transcript.find((p) => p.heading.includes("聞いて"))?.scenes ?? []);
+  // 短文朗讀（VOICEVOX）＝課本索引的話読聞書短文
+  if (row.kind === "story") return flat(transcript.find((p) => p.heading === "話読聞書")?.scenes ?? []);
   const scripts = transcript.filter((p) => p.heading === "チャレンジ").flatMap((p) => p.scenes);
   if (row.kind === "read") return flat(scripts.filter((s) => s.title === "話読聞書"));
   if (!row.st) return [];

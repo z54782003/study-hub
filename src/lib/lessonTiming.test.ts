@@ -119,3 +119,13 @@ describe("parseIndexPage（初級）", () => {
     expect(parts[0].scenes.flatMap((s) => s.lines).map((l) => l.text)).toEqual(["こんにちは。", "あ、こんにちは。"]);
   });
 });
+
+describe("短文朗讀的課文", () => {
+  it("＝話読聞書的短文（不是チャレンジ底下的話読聞書スクリプト）", () => {
+    const transcript: TranscriptPart[] = [
+      { heading: "話読聞書", scenes: [{ title: "大切な人", lines: [{ speaker: null, text: "この人（ひと）は私（わたし）の友達（ともだち）です。", zh: "這個人是我的朋友。" }] }] },
+      { heading: "チャレンジ", scenes: [{ title: "話読聞書", lines: [{ speaker: "Ａ", text: "こんにちは。" }] }] },
+    ];
+    expect(trackLines({ kind: "story", parts: [] }, transcript).map((l) => l.text)).toEqual(["この人（ひと）は私（わたし）の友達（ともだち）です。"]);
+  });
+});

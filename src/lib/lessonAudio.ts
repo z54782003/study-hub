@@ -3,7 +3,8 @@
 
 import { SHOKYU_LESSONS } from "./shokyuAudio";
 
-export type TrackKind = "full" | "scene" | "task" | "read";
+/** story＝話読聞書短文的朗讀（VOICEVOX 產生，不是光碟） */
+export type TrackKind = "full" | "scene" | "task" | "read" | "story";
 export type Track = { no: number; kind: TrackKind; label: string; st?: number };
 
 /** 課文音檔的兩本課本：初中級（7012019）、初級（7008004，2026-12-13 加入） */
@@ -83,9 +84,11 @@ export const DISC_TRACKS: Record<string, number[]> = Object.fromEntries(
 );
 
 /** Notion 音檔網址 → 音檔代號：光碟版「7012019_DiscA_08.mp3」→「A08」；初級「7008004_DiscA_08.mp3」→「SA08」；
- *  舊的「030_v3.mp3」→「030」 */
+ *  話読聞書短文的朗讀「7012019_Tanbun_03_xxxx.mp3」→「T03」（初級 ST03）；舊的「030_v3.mp3」→「030」 */
 export function audioKey(url: string): string | null {
   const name = decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "");
+  const story = /(?:^|\D)(\d{7})_Tanbun_(\d+)(?:_[0-9a-z]+)?\.mp3$/i.exec(name);
+  if (story) return `${story[1] === "7008004" ? "S" : ""}T${story[2].padStart(2, "0")}`;
   const disc = /(?:^|\D)(\d{7})?_Disc([ABC])_(\d+)\.mp3$/i.exec(name);
   if (disc) return `${disc[1] === "7008004" ? "S" : ""}${disc[2].toUpperCase()}${disc[3].padStart(2, "0")}`;
   const no = trackNumber(url);
@@ -101,7 +104,18 @@ export type AudioRow = Track & { id: string; key: string | null; parts: Track[];
 /** 一課的播放列：同一個音檔的幾段合成一列（やってみよう 1〜3）、一段分成兩個音檔就分兩列（前半／後半）；
  *  keys＝Notion 裡有的音檔代號 */
 export function lessonRows(n: number, keys: Iterable<string>, book: AudioBook = "初中級"): AudioRow[] {
-  if (book === "初級") return shokyuRows(n, new Set(keys));
+  const have = new Set(keys);
+  const rows = book === "初級" ? shokyuRows(n, have) : discRows(n, have);
+  // 話読聞書短文的朗讀（VOICEVOX）：有音檔才有這一列
+  const story = storyKey(n, book);
+  if (have.has(story)) rows.push({ no: 0, kind: "story", label: "短文朗讀（VOICEVOX）", id: story, key: story, parts: [{ no: 0, kind: "story", label: "短文朗讀（VOICEVOX）" }] });
+  return rows;
+}
+
+/** 話読聞書短文朗讀的音檔代號：初中級 T03、初級 ST03 */
+export const storyKey = (n: number, book: AudioBook) => `${book === "初級" ? "S" : ""}T${String(n).padStart(2, "0")}`;
+
+function discRows(n: number, keys: Set<string>): AudioRow[] {
   const keysOf = new Map<number, string[]>();
   for (const k of keys) for (const no of keyTracks(k)) keysOf.set(no, [...(keysOf.get(no) ?? []), k].sort());
   const rows: AudioRow[] = [];

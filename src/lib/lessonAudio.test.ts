@@ -146,3 +146,17 @@ describe("disc audio", () => {
     expect(rows.every((r) => r.key === null)).toBe(true);
   });
 });
+
+describe("話読聞書短文的朗讀（VOICEVOX）", () => {
+  it("檔名 {書號}_Tanbun_{課}_{雜湊}.mp3 → T03／ST03", () => {
+    expect(audioKey("https://s3.example.com/a/b/7012019_Tanbun_03_6967ff.mp3?X-Amz=1")).toBe("T03");
+    expect(audioKey("https://s3.example.com/a/b/7008004_Tanbun_12_abc123.mp3")).toBe("ST12");
+  });
+  it("有音檔才在最後加一列「短文朗讀」，兩本都是", () => {
+    expect(lessonRows(3, ["A15"]).some((r) => r.kind === "story")).toBe(false);
+    const row = lessonRows(3, ["T03"]).at(-1)!;
+    expect([row.kind, row.key, row.id]).toEqual(["story", "T03", "T03"]);
+    expect(lessonRows(8, ["ST08"], "初級").at(-1)).toMatchObject({ kind: "story", key: "ST08" });
+    expect(lessonRows(8, ["T08"], "初級").some((r) => r.kind === "story")).toBe(false);
+  });
+});
