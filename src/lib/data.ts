@@ -504,8 +504,8 @@ async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<Vo
     const groups = groupBySection(items, await cachedLessonSections(s.level, s.lessons[0]).catch(() => [] as IndexSection[]));
     items = groups.find((g) => g.title === s.section)?.words ?? [];
   }
-  // 只考課本單字表上的字（含「補」小節），老師補充的不考
-  items = (
+  // 只考課本單字表上的字（含「補」小節），老師補充的不考；單字卡在「補充」分頁按練習時就是要練老師補充的字，不過濾
+  if (s.section !== "補充") items = (
     await mapLimit(lessons, 3, async (n) =>
       textbookOnly(
         items.filter((i) => i.lesson === `${s.level} L${n}`),
