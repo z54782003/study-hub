@@ -159,14 +159,19 @@ const SAY_AS_RE = new RegExp(Object.keys(SAY_AS).join("|"), "g");
 export function speak(text: string, lang: SpeechLang, rate = lang === "ja" ? 0.9 : 0.95, keep = "") {
   if (!canSpeak() || !text.trim()) return;
   const synth = window.speechSynthesis;
-  synth.cancel();
+  // iPhone Safari：沒在念時也 cancel()，緊接著的 speak() 常常整個沒聲音；先播過音檔後語音可能卡在暫停，要 resume()
+  if (synth.speaking || synth.pending) synth.cancel();
+  synth.resume();
   const u = new SpeechSynthesisUtterance(lang === "ja" ? stripReadings(text, keep) : text);
   u.lang = lang === "ja" ? "ja-JP" : "en-GB";
   const voice = pickVoice(lang);
   if (voice) u.voice = voice;
   u.rate = rate;
+  // utterance 念完前被回收，Safari 會中途沒聲音：留一個參照到念完
+  lastUtterance = u;
   synth.speak(u);
 }
+let lastUtterance: SpeechSynthesisUtterance | null = null;
 
 // 有些瀏覽器第一次 getVoices() 是空的，先觸發載入
 if (canSpeak()) window.speechSynthesis.getVoices();
