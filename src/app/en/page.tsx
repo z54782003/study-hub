@@ -26,6 +26,7 @@ export default async function EnglishPage() {
       <h2 className="mt-6 mb-2 flex items-center gap-2 text-lg font-bold"><Icon name="cards" className="text-muted" />單字</h2>
       <div className="space-y-2.5">
         <EntryCard href="/en/words" icon="cards" title="英文單字卡 B1・B2" detail="依主題一張一張看，練習時自動更新熟悉度" />
+        <EntryCard href="/favorites?t=en" icon="star" title="收藏" detail="單字卡上打了星號的字，可以只練這些" />
         <EntryCard
           href="/en/eviu"
           icon="book"

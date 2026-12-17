@@ -22,6 +22,17 @@ describe("parseSource / sourceQuery", () => {
     expect(parseSource(new URLSearchParams(sourceQuery(s)))).toEqual(s);
     expect(parseSource(new URLSearchParams("src=vocab&lang=en&qmode=listen"))).toMatchObject({ qmode: "choice" });
   });
+  it("round-trips favourites (vocab, kanji, N3)", () => {
+    const ja: ReviewSource = { src: "vocab", lang: "ja", level: null, lessons: [], count: 50, fav: true, qmode: "fill" };
+    expect(parseSource(new URLSearchParams(sourceQuery(ja)))).toEqual(ja);
+    const en: ReviewSource = { src: "vocab", lang: "en", level: null, lessons: [], count: 50, fav: true, qmode: "choice" };
+    expect(parseSource(new URLSearchParams(sourceQuery(en)))).toEqual(en);
+    const kanji: ReviewSource = { src: "kanji", chapters: [], count: 50, fav: true };
+    expect(parseSource(new URLSearchParams(sourceQuery(kanji)))).toEqual(kanji);
+    expect(parseSource(new URLSearchParams("src=n3fav&count=30"))).toEqual({ src: "n3fav", count: 30 });
+    // 收藏沒有聽寫（不保證有音檔）：改成選擇
+    expect(parseSource(new URLSearchParams("src=vocab&lang=ja&fav=1&qmode=listen"))).toMatchObject({ fav: true, qmode: "choice" });
+  });
   it("keeps the old mode=mistakes link working", () => expect(parseSource(new URLSearchParams("mode=mistakes"))).toEqual({ src: "mistakes" }));
   it("defaults to due and rejects unknown values", () => {
     expect(parseSource(new URLSearchParams(""))).toEqual({ src: "due" });

@@ -1,12 +1,9 @@
-import { Ruby } from "@/components/Ruby";
-import { Speak } from "@/components/Speak";
-import { speakableJa } from "@/lib/speech";
 import Link from "next/link";
 import { KANJI_CHAPTERS } from "@/lib/config";
 import { getKanji, kanjiChapterCounts } from "@/lib/data";
 import { BackLink } from "@/components/BackLink";
 import { StatusMessage } from "@/components/StatusMessage";
-import { KanjiDetail } from "./KanjiDetail";
+import { KanjiCard } from "./KanjiCard";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "漢字表・Study Hub" };
@@ -67,43 +64,7 @@ export default async function KanjiTablePage({ searchParams }: { searchParams: P
 
       <ul className="mb-24 grid gap-2.5 md:grid-cols-2">
         {list.map((k) => (
-          <li key={k.id} className="card p-3" lang="ja">
-            <div className="flex gap-3">
-              <span className="text-4xl leading-none font-bold">{k.kanji}</span>
-              <div className="min-w-0 flex-1 text-sm">
-                <div>
-                  <span className="mr-1 text-xs text-muted">音</span>
-                  {k.on || "—"}
-                </div>
-                <div>
-                  <span className="mr-1 text-xs text-muted">訓</span>
-                  {k.kun || "—"}
-                </div>
-                <div lang="zh-Hant">{k.meaning}</div>
-              </div>
-              {k.status && <span className="h-fit shrink-0 rounded-full bg-bg px-2 py-0.5 text-xs text-muted">{k.status}</span>}
-            </div>
-            {k.examples.length > 0 && (
-              <ul className="mt-2 space-y-0.5 border-t border-line pt-2 text-sm">
-                {k.examples.map((e, i) => (
-                  <li key={i} className="flex items-center gap-2">
-                    <span className="font-medium">{e.word}</span>
-                    <span className="text-muted">{e.reading}</span>
-                    <Speak text={speakableJa(e.reading, e.word)} audio={e.audio} />
-                    <span className="ml-auto text-right" lang="zh-Hant">
-                      {e.zh}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {(k.hint || k.confusable) && (
-              <p className="mt-1.5 text-xs text-muted" lang="zh-Hant">
-                <Ruby text={[k.hint, k.confusable && `易混淆：${k.confusable}`].filter(Boolean).join("　")} />
-              </p>
-            )}
-            <KanjiDetail id={k.id} kanji={k.kanji} />
-          </li>
+          <KanjiCard key={k.id} k={k} />
         ))}
       </ul>
 

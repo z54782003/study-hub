@@ -9,6 +9,7 @@ import { Ruby } from "@/components/Ruby";
 import type { N3Detail } from "@/lib/n3Detail";
 import type { GrammarItem, N3WordItem } from "@/lib/types";
 import { useCardSwipe } from "@/components/useCardSwipe";
+import { FavStar } from "@/components/FavStar";
 
 type Card = N3WordItem | GrammarItem;
 type Loaded = { detail?: N3Detail; error?: string };
@@ -35,7 +36,7 @@ function Head({ card }: { card: Card }) {
   return (
     <div className="space-y-2">
       <div>
-        <h1 className="text-[44px] leading-tight font-bold tracking-[0.02em]" lang="ja">{card.word}</h1>
+        <h1 className="pr-8 text-[44px] leading-tight font-bold tracking-[0.02em]" lang="ja">{card.word}</h1>
         <div className="-ml-1 flex items-center">
           <span className="pl-1 text-[17px] text-ink-2" lang="ja">{card.reading}</span>
           <Speak text={speakableJa(card.reading, card.word)} label="播放讀音" />
@@ -118,9 +119,11 @@ export function N3Study({ cards }: { cards: Card[] }) {
 
       <article
         key={card.id}
-        className="card touch-pan-y space-y-4 rounded-[22px] px-5 pt-5.5 pb-4.5"
+        className="card relative touch-pan-y space-y-4 rounded-[22px] px-5 pt-5.5 pb-4.5"
         {...swipe}
       >
+        {/* 文型沒有收藏欄位，只有單字有星號 */}
+        {card.kind === "n3" && <FavStar id={card.id} className="absolute top-2.5 right-2.5" />}
         <Head card={card} />
         <div className="space-y-4 border-t border-line pt-4">
           <DetailView card={card} loaded={loaded[card.id]} />

@@ -10,6 +10,7 @@ import { Ruby } from "@/components/Ruby";
 import { UsageNote } from "@/components/UsageNote";
 import type { VocabItem } from "@/lib/types";
 import { useCardSwipe } from "@/components/useCardSwipe";
+import { FavStar } from "@/components/FavStar";
 
 const STATUS_TAG: Record<string, string> = {
   忘記: "bg-due-soft text-due",
@@ -38,6 +39,7 @@ export function LessonCards({
   practice: lessonPractice,
   sectionPractice,
   lang = "ja",
+  practiceLabel,
 }: {
   groups: { title: string; words: VocabItem[] }[];
   /** null＝沒有練習（ビジネス講義的單字卡） */
@@ -46,8 +48,11 @@ export function LessonCards({
   sectionPractice: Record<string, string>;
   /** 英文單字卡也用這個元件：發音、lang 屬性、按鈕文字跟著換 */
   lang?: "ja" | "en";
+  /** 「練習這課」換別的字（收藏頁：練習收藏） */
+  practiceLabel?: string;
 }) {
-  const t = lang === "en" ? { all: "練習全部", part: "練習這主題", tabs: "主題" } : { all: "練習這課", part: "練習這段", tabs: "課本小節" };
+  const t0 = lang === "en" ? { all: "練習全部", part: "練習這主題", tabs: "主題" } : { all: "練習這課", part: "練習這段", tabs: "課本小節" };
+  const t = practiceLabel ? { ...t0, all: practiceLabel } : t0;
   // 選 ST：全部／1-1／1-2／補…；課本順序攤平，每張卡記得自己在哪一段
   // 看到哪張記在網址（?sec=4-1&w=頁面id），重新整理或分享都回到同一張
   const params = useSearchParams();
@@ -172,10 +177,11 @@ export function LessonCards({
 
       <article
         key={w.id}
-        className="card touch-pan-y space-y-4 rounded-[22px] px-5 pt-5.5 pb-4.5"
+        className="card relative touch-pan-y space-y-4 rounded-[22px] px-5 pt-5.5 pb-4.5"
         {...swipe}
       >
-        <div>
+        <FavStar id={w.id} className="absolute top-2.5 right-2.5" />
+        <div className="pr-8">
           {w.section && (
             <div className="mb-1 text-xs font-bold text-muted" lang={lang}>
               {w.section}

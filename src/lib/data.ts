@@ -30,9 +30,10 @@ import { EVIU_STATUSES, eviuProgress, type EviuUnit } from "./eviu";
 import { grammarOn, n3WordsOn, needsDebtCheck, reviewParts, stageFor } from "./stages";
 import { pickPreviewPage, summarizePreview, type ChildPage, type SimpleBlock } from "./preview";
 import { blankExample } from "./listen";
+import { FAV_PROPERTY, type FavTab } from "./favorites";
 import { addStudyHours, tickJournal } from "./journalData";
 import { mockSetDone } from "./tasksData";
-import { date, files, getPage, hasNotion, mapLimit, multiSelect, notion, num, numOrNull, queryAll, relationIds, select, text, updatePage, w, type Page } from "./notion";
+import { checkbox, date, files, getPage, hasNotion, mapLimit, multiSelect, notion, num, numOrNull, queryAll, relationIds, select, text, updatePage, w, type Page } from "./notion";
 import {
   firstUnlearnedGrammar,
   matchGrammar,
@@ -493,6 +494,8 @@ function choiceOnly(items: VocabItem[]): VocabItem[] {
 
 async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<VocabItem[]> {
   const and: object[] = [{ property: "語言", select: { equals: s.lang === "en" ? "🇬🇧 英文" : "🇯🇵 日文" } }];
+  // 收藏的字：精通的也出（自己標的就是想再練）
+  if (s.fav) return pickVocab([...and, FAV_FILTER], s);
   if (s.lang === "en") and.push(...englishFilter(s.cefr, s.topic), { property: "熟悉度", status: { does_not_equal: "精通" } });
   // 指定課本：用單字頁同一份一課一包的快取（答題後 revalidateTag("vocab") 會清掉，熟悉度不會舊）。
   // 以前超過 3 課改成即時查、再一頁一頁讀，加上每課讀課本單字表，請求太多被 Notion 限流，60 秒逾時（2026-12-10）。
@@ -530,7 +533,9 @@ export async function getReviewItems(s: ReviewSource): Promise<ReviewItem[]> {
   if (s.src === "mistakes") return (await getMistakes()).slice(0, 30);
   if (s.src === "verb") return verbQuiz(s);
   if (s.src === "kanji") return kanjiQuiz(s);
+  if (s.src === "n3fav") return shuffle(await getFavorites("n3")).slice(0, s.count) as N3WordItem[];
   if (useMock()) {
+    if (s.src === "vocab" && s.fav) return (await getFavorites(s.lang)) as VocabItem[];
     if (s.src !== "vocab") return mockReview().filter((i) => i.kind === "quiz");
     // 預覽的聽寫：假的音檔網址（播不了就退回瀏覽器發音）
     if (s.qmode !== "listen") return mockVocab();
@@ -641,7 +646,7 @@ export async function kanjiChapterCounts(): Promise<Record<string, number>> {
 }
 
 async function kanjiQuiz(s: Extract<ReviewSource, { src: "kanji" }>): Promise<KanjiItem[]> {
-  const all = await getKanji(s.chapters);
+  const all = s.fav ? ((await getFavorites("kanji")) as KanjiItem[]) : await getKanji(s.chapters);
   const order = practiceOrder(today());
   return shuffle(all)
     .sort((a, b) => order({ status: a.status, last: a.lastReviewed }, { status: b.status, last: b.lastReviewed }))
@@ -2093,4 +2098,55 @@ export async function getBizLesson(lesson: BizLesson): Promise<{ content: BizCon
     cards = words.flatMap((w) => byWord.get(w) ?? []);
   }
   return { content, lineAudio, cards };
+}
+
+// ── 收藏（⭐）────────────────────────────────────────
+
+const FAV_FILTER = { property: FAV_PROPERTY, checkbox: { equals: true } };
+/** 預覽（MOCK）用：記在記憶體 */
+const mockFavs = new Set<string>(["v1", "k1"]);
+
+/** 三個庫裡打了星號的頁面 id（每張卡片的星號用）；只讀收藏一欄，切換時清快取 */
+const cachedFavoriteIds = unstable_cache(
+  async (): Promise<string[]> => {
+    const lists = await Promise.all(
+      [DS.vocab, DS.kanji, DS.n3Words].map((ds) => queryAll(ds, FAV_FILTER as never, undefined, 2000, [FAV_PROPERTY])),
+    );
+    return lists.flat().map((p) => p.id);
+  },
+  ["favorite-ids"],
+  { tags: ["fav"], revalidate: 600 },
+);
+
+export async function getFavoriteIds(): Promise<string[]> {
+  if (useMock()) return [...mockFavs];
+  return cachedFavoriteIds();
+}
+
+/** 星號打勾／取消：寫回 Notion 的「⭐ 收藏」；只接受單字庫、漢字庫、N3 單字庫的頁 */
+export async function setFavorite(id: string, on: boolean): Promise<void> {
+  if (useMock()) {
+    if (on) mockFavs.add(id);
+    else mockFavs.delete(id);
+    return;
+  }
+  const p = await getPage(id);
+  const source = p.parent.type === "data_source_id" ? p.parent.data_source_id.replace(/-/g, "") : "";
+  if (![DS.vocab, DS.kanji, DS.n3Words].some((ds) => ds.replace(/-/g, "") === source)) throw new Error("不是單字、漢字或 N3 的頁面");
+  if (checkbox(p, FAV_PROPERTY) !== on) await updatePage(id, { [FAV_PROPERTY]: { checkbox: on } });
+  revalidateTag("fav");
+}
+
+/** 收藏頁：某一類收藏的字（依建立順序） */
+export async function getFavorites(tab: FavTab): Promise<(VocabItem | KanjiItem | N3WordItem)[]> {
+  if (useMock()) {
+    if (tab === "kanji") return MOCK_KANJI.filter((k) => mockFavs.has(k.id));
+    if (tab === "n3") return [];
+    return mockVocab().filter((v) => v.lang === tab && mockFavs.has(v.id));
+  }
+  const byCreated = [{ timestamp: "created_time", direction: "ascending" }] as never;
+  if (tab === "kanji") return (await queryAll(DS.kanji, FAV_FILTER as never, byCreated, 2000)).map(toKanji);
+  if (tab === "n3") return (await queryAll(DS.n3Words, FAV_FILTER as never, [{ property: "編號 / 번호", direction: "ascending" }] as never, 2000)).map((p) => toN3(p, "due"));
+  const lang = { property: "語言", select: { equals: tab === "en" ? "🇬🇧 英文" : "🇯🇵 日文" } };
+  return (await queryAll(DS.vocab, { and: [lang, FAV_FILTER] } as never, byCreated, 2000)).map(toVocab);
 }

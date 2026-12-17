@@ -51,6 +51,8 @@ export function parseSource(q: URLSearchParams): ReviewSource {
     const qmode = raw === "fill" ? ("fill" as const) : raw === "listen" && q.get("lang") !== "en" ? ("listen" as const) : ("choice" as const);
     // section＝課本索引的小節（「1-1 アルバイトを探す」）；只在單一課時有意義
     const section = lessons.length === 1 ? q.get("section")?.slice(0, 60) || undefined : undefined;
+    // fav＝只出收藏（⭐）的字
+    if (q.get("fav") === "1") return { src: "vocab", lang: q.get("lang") === "en" ? "en" : "ja", level: null, lessons: [], count, fav: true, qmode: qmode === "listen" ? "choice" : qmode };
     if (q.get("lang") === "en") {
       const cefr = CEFRS.find((c) => c === q.get("cefr"));
       const topic = [...EN_TOPICS, EN_OTHER].find((t) => t === q.get("topic"));
@@ -66,8 +68,9 @@ export function parseSource(q: URLSearchParams): ReviewSource {
   }
   if (src === "kanji") {
     const chapters = (q.get("chapters") ?? "").split(",").filter((c) => KANJI_CHAPTERS.includes(c));
-    return { src: "kanji", chapters, count };
+    return { src: "kanji", chapters, count, ...(q.get("fav") === "1" ? { fav: true } : {}) };
   }
+  if (src === "n3fav") return { src: "n3fav", count };
   return { src: "due" };
 }
 
@@ -89,6 +92,7 @@ export function sourceQuery(s: ReviewSource): string {
     if (s.cefr) q.set("cefr", s.cefr);
     if (s.topic) q.set("topic", s.topic);
     if (s.qmode) q.set("qmode", s.qmode);
+    if (s.fav) q.set("fav", "1");
   }
   if (s.src === "verb") {
     q.set("forms", s.forms.join(","));
@@ -99,13 +103,18 @@ export function sourceQuery(s: ReviewSource): string {
   if (s.src === "kanji") {
     if (s.chapters.length) q.set("chapters", s.chapters.join(","));
     q.set("count", String(s.count));
+    if (s.fav) q.set("fav", "1");
   }
+  if (s.src === "n3fav") q.set("count", String(s.count));
   return q.toString();
 }
 
 export function sourceLabel(s: ReviewSource): string {
   if (s.src === "due") return "今日到期";
   if (s.src === "mistakes") return "錯題重測";
+  if (s.src === "n3fav") return "收藏・N3 單字";
+  if (s.src === "kanji" && s.fav) return "收藏・漢字";
+  if (s.src === "vocab" && s.fav) return `收藏・${s.lang === "en" ? "英文" : "日文"}單字${s.qmode === "fill" ? "（填空）" : "（選擇）"}`;
   if (s.src === "kanji") return `漢字・${s.chapters.length ? s.chapters.join("、") : "全部"}`;
   if (s.src === "verb") return `動詞の形・${s.forms.map((f) => FORM_LABEL[f as keyof typeof FORM_LABEL] ?? f).join("・")}`;
   const lessons = s.lessons.length ? `L${s.lessons.join("・")}` : "全部課";

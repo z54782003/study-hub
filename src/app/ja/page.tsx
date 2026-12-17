@@ -19,6 +19,7 @@ export default async function JapanesePage() {
         <EntryCard inGroup href="/n3" icon="layers" title="N3 單字・今日文型" detail="今天這批的單字卡" />
         <EntryCard inGroup href="/ja/lessons" icon="cards" title="できる日本語 單字" detail="各課單字・熟悉度" />
         <EntryCard inGroup href="/ja/kanji" icon="kanji" title="漢字表" detail="HSJⅠ 0–9章・HSJⅡ 1–18章" />
+        <EntryCard inGroup href="/favorites?t=ja" icon="star" title="收藏" detail="單字卡・漢字・N3 打了星號的字，可以只練這些" />
         <EntryCard inGroup href="/ja/verbs" icon="table" title="動詞變化表" detail="11 種形・G1／G2／G3" />
         <EntryCard inGroup href="/ja/audio" icon="headphones" title="課文音檔" detail="できる日本語 初級・初中級・點一小段只播那段" />
         <EntryCard inGroup href="/ja/biz" icon="pencil" title="ビジネス日本語" detail="ISI 講義・初中級 2・7・9課＋入門編" />
