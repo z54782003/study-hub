@@ -56,8 +56,8 @@ describe("withoutDuplicateCollocations", () => {
     const r = withoutDuplicateCollocations(d(["思（おも）います", "思（おも）い出（だ）します", "不思議（ふしぎ）"]), ["思います", "思い出します", "不思議"]);
     expect(r.collocations).toEqual([]);
   });
-  it("有一個不重複就整組留著", () => {
+  it("部分重複只拿掉重複的", () => {
     const r = withoutDuplicateCollocations(d(["思（おも）います", "思（おも）い切（き）って"]), ["思います", "思い出します"]);
-    expect(r.collocations).toHaveLength(2);
+    expect(r.collocations.map((c) => c.ja)).toEqual(["思（おも）い切（き）って"]);
   });
 });

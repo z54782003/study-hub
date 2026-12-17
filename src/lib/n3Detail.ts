@@ -64,10 +64,10 @@ export function parseDetail(blocks: { type: string; text: string }[]): N3Detail 
   return d;
 }
 
-/** 漢字卡：「常用搭配」全部都是上面例詞重複的（思います／思い出します／不思議），就不顯示搭配。比對時拿掉「（かな）」讀音和空白 */
+/** 漢字卡：「常用搭配」裡和上面例詞重複的（思います／思い出します／不思議）拿掉，只留新的；全部重複就整段不顯示。比對時拿掉「（かな）」讀音和空白 */
 export function withoutDuplicateCollocations(d: N3Detail, words: string[]): N3Detail {
   const norm = (s: string) => s.replace(/[（(][^）)]*[）)]/g, "").replace(/\s/g, "");
   const have = new Set(words.map(norm));
-  if (d.collocations.length === 0 || !d.collocations.every((c) => have.has(norm(c.ja)))) return d;
-  return { ...d, collocations: [] };
+  const rest = d.collocations.filter((c) => !have.has(norm(c.ja)));
+  return rest.length === d.collocations.length ? d : { ...d, collocations: rest };
 }
