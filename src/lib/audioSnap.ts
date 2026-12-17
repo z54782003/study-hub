@@ -52,6 +52,8 @@ const TAIL = 0.25;
 const WINDOW = 1.0;
 const MISS = 0.45;
 const MIN_SPEECH = 0.2;
+/** 長停頓後這麼短（秒）的一截聲音接著又停：句首的促音（ぜっ、ちょっ），見 snapToGaps */
+const TINY = 0.22;
 /** 連讀時找谷的範圍：估的開頭前後幾秒 */
 const VALLEY_BEFORE = 0.3;
 const VALLEY_AFTER = 0.12;
@@ -71,6 +73,10 @@ export function snapToGaps(segs: Seg[], gaps: Gap[], duration: number, db?: Floa
   // 每段的候選：-1＝不吸（用原本的估計），否則是停頓編號
   const cands = onset.map((o) => [-1, ...gaps.flatMap((g, gi) => (Math.abs(g.e - o) <= WINDOW ? [gi] : []))]);
   const pos = (k: number, c: number) => (c < 0 ? onset[k] : gaps[c].e);
+  // 句首促音（「絶対」的ぜっ｜たい）：長停頓後只有一小截聲音（< TINY 秒）就又安靜不到 0.3 秒，這個短停頓是促音的閉塞，不是段落分界
+  // （初級光碟念題號「2」也是一小截聲音，但後面停得比較久，不算）。
+  // 前一段要是跨過那個長停頓、結尾只剩這一小截，就是把下一句的第一拍切走了，不能這樣選（「あ、」自己一段的不受影響：它的開頭就在長停頓結束處）
+  const tinyAfterPause = gaps.map((g, i) => i > 0 && g.s - gaps[i - 1].e < TINY && g.e - g.s < 0.3 && gaps[i - 1].e - gaps[i - 1].s >= 0.3);
   const cost = (k: number, c: number) => (c < 0 ? MISS : Math.max(0, Math.abs(gaps[c].e - onset[k]) - 0.05));
   const best: number[][] = [];
   const back: number[][] = [];
@@ -99,6 +105,11 @@ export function snapToGaps(segs: Seg[], gaps: Gap[], duration: number, db?: Floa
   for (let k = K - 1; k >= 0; k--) {
     pick[k] = cands[k][ci];
     if (k) ci = back[k][ci];
+  }
+  // 吸到促音閉塞的段改吸前面那個長停頓（只動這一段的開頭，其他段照動態規劃的結果）
+  for (let k = 1; k < K; k++) {
+    const c = pick[k];
+    if (c > 0 && tinyAfterPause[c] && pick[k - 1] !== c - 1 && pos(k - 1, pick[k - 1]) < gaps[c - 1].s) pick[k] = c - 1;
   }
 
   // 沒有停頓可吸（「、」後面直接連著念）：切在估的開頭附近音量最低的地方（字和字之間），不要切在母音中間

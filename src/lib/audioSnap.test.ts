@@ -54,6 +54,24 @@ describe("snapToGaps", () => {
     expect(out[1].start).toBeLessThanOrEqual(2.4);
   });
 
+  it("句首促音（ぜっ｜たい）的閉塞不當成分界，第一拍留在這一段", () => {
+    // 前一句 0.5–2.0；停頓 2.0–2.6；「ぜっ」2.6–2.78；促音閉塞 2.78–2.98；「たいに…」2.98–4.0
+    const db2 = synth(5, [[0.5, 2.0], [2.6, 2.78], [2.98, 4.0]]);
+    const g2 = findGaps(db2);
+    // Whisper 把第二句開頭估在閉塞後面（B43 的「絶対にお客様に売らないでください」）
+    const out = snapToGaps([{ start: 0.3, end: 2.7 }, { start: 2.75, end: 4.1 }], g2, 5, db2);
+    expect(out[1].start).toBeLessThan(2.6);
+    expect(out[0].end).toBeLessThanOrEqual(2.6);
+  });
+
+  it("「あ、」自己一段時，下一段照樣吸到「あ」後面的停頓", () => {
+    const db2 = synth(5, [[0.5, 2.0], [2.6, 2.75], [2.95, 4.0]]);
+    const g2 = findGaps(db2);
+    const out = snapToGaps([{ start: 0.3, end: 2.1 }, { start: 2.35, end: 2.9 }, { start: 2.8, end: 4.1 }], g2, 5, db2);
+    expect(out[1].start).toBeLessThan(2.6);
+    expect(out[2].start).toBeGreaterThan(2.75);
+  });
+
   it("沒有停頓就照原本的秒數", () => {
     const segs = [{ start: 1, end: 2 }];
     expect(snapToGaps(segs, [], 6)).toEqual(segs);
