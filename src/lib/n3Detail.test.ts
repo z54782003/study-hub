@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DETAIL_HEADING, detailLines, parseDetail, type N3Detail } from "./n3Detail";
+import { DETAIL_HEADING, detailLines, parseDetail, withoutDuplicateCollocations, type N3Detail } from "./n3Detail";
 
 const sample: N3Detail = {
   usage: "表示經過一段時間得到的知識或技能。",
@@ -47,5 +47,17 @@ describe("n3 detail", () => {
   });
   it("returns null without the heading", () => {
     expect(parseDetail([{ type: "paragraph", text: "用法：…" }])).toBeNull();
+  });
+});
+
+describe("withoutDuplicateCollocations", () => {
+  const d = (ja: string[]) => ({ usage: "", forms: [], collocations: ja.map((j) => ({ ja: j, zh: "" })), examples: [], compare: "" });
+  it("全部和例詞重複就拿掉搭配", () => {
+    const r = withoutDuplicateCollocations(d(["思（おも）います", "思（おも）い出（だ）します", "不思議（ふしぎ）"]), ["思います", "思い出します", "不思議"]);
+    expect(r.collocations).toEqual([]);
+  });
+  it("有一個不重複就整組留著", () => {
+    const r = withoutDuplicateCollocations(d(["思（おも）います", "思（おも）い切（き）って"]), ["思います", "思い出します"]);
+    expect(r.collocations).toHaveLength(2);
   });
 });

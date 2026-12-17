@@ -46,7 +46,7 @@ export function KanjiCard({ k }: { k: KanjiItem }) {
           <Ruby text={[k.hint, k.confusable && `易混淆：${k.confusable}`].filter(Boolean).join("　")} />
         </p>
       )}
-      <KanjiDetail id={k.id} kanji={k.kanji} />
+      <KanjiDetail id={k.id} kanji={k.kanji} words={k.examples.map((e) => e.word)} />
     </li>
   );
 }

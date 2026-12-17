@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
 import { DetailBody } from "@/components/DetailBody";
-import type { N3Detail } from "@/lib/n3Detail";
+import { withoutDuplicateCollocations, type N3Detail } from "@/lib/n3Detail";
 
 /** 點開才讀 Notion 漢字庫該頁的「📘 詳解」（由 Notion AI 先寫好） */
-export function KanjiDetail({ id, kanji }: { id: string; kanji: string }) {
+export function KanjiDetail({ id, kanji, words = [] }: { id: string; kanji: string; words?: string[] }) {
   const [state, setState] = useState<{ detail?: N3Detail | null; error?: string; loading?: boolean }>({});
   const load = async () => {
     if (state.detail !== undefined || state.loading) return;
@@ -26,7 +26,7 @@ export function KanjiDetail({ id, kanji }: { id: string; kanji: string }) {
       </summary>
       <div className="space-y-4 pt-3">
         {state.detail ? (
-          <DetailBody d={state.detail} mark={kanji} />
+          <DetailBody d={withoutDuplicateCollocations(state.detail, words)} mark={kanji} />
         ) : state.detail === null ? (
           <p className="text-sm text-muted">Notion 還沒有這個字的「📘 詳解」。</p>
         ) : state.error ? (
