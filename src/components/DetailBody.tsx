@@ -49,7 +49,7 @@ export function DetailBody({ d, mark }: { d: N3Detail; mark: string }) {
       {d.collocations.length > 0 && (
         <section className="space-y-1.5">
           <div className="label">常用搭配</div>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-1.5 text-[15px] leading-relaxed">
+          <dl className="grid grid-cols-[auto_minmax(40%,1fr)] gap-x-3.5 gap-y-1.5 text-[15px] leading-relaxed">
             {d.collocations.map((c, k) => (
               <div key={k} className="contents">
                 <dt className="font-semibold" lang="ja"><Ruby text={c.ja} /></dt>

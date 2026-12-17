@@ -218,7 +218,7 @@ export function LessonCards({
         {usage.length > 0 && (
           <section className="space-y-2">
             <div className="label">搭配與用法</div>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-1.5 pt-1.5 text-[15px] leading-loose">
+            <dl className="grid grid-cols-[auto_minmax(40%,1fr)] gap-x-3.5 gap-y-1.5 pt-1.5 text-[15px] leading-loose">
               {usage.map((u, k) =>
                 u.note ? (
                   <dd key={k} className="col-span-2 flex items-start justify-between gap-1 text-sm leading-loose text-ink-2">
