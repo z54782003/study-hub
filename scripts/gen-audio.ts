@@ -44,6 +44,7 @@ import {
   keepOneHits,
   misalignedSegments,
   notation,
+  preferLongVowels,
   parseSentence,
   PITCH_SHAPE,
   planSentence,
@@ -198,13 +199,17 @@ async function makeWord(src: AudioSource, sp: Speaker, synth: boolean) {
   const plan = planWord(src, q.accent_phrases);
   let nota = "";
   if (plan.override) {
-    // 先讓引擎把我的假名轉成發音（長音、無聲化照引擎的），再合成一個重音句、套上聲調
-    const mine = await accentPhrases(plan.kana, sp, false);
+    // 讀音一樣、只有重音不對或被切開（経営する → ケエエエ／スル）：直接用引擎的發音拍合成一個重音句。
+    // 以前一律把假名再丟給引擎，引擎對平假名「けいえい」照字轉成ケイエイ，AquesTalk 記法就把イ一個一個唸出來（2026-12-17 使用者聽成 ki i）
+    // 讀音不一樣才用我的假名：先讓引擎把我的假名轉成發音，再合成一個重音句、套上聲調
+    const fromKana = await accentPhrases(plan.kana, sp, false);
+    const mine = plan.readingOk ? q.accent_phrases : fromKana;
     if (plan.accent === null) q.accent_phrases = mine;
     else {
       const moras = mine.flatMap((p) => p.moras);
       const accent = Math.min(plan.accent, moras.length);
-      nota = notation(moras.map((m) => m.text), accent);
+      const texts = moras.map((m) => m.text);
+      nota = notation(plan.readingOk ? preferLongVowels(texts, fromKana.flatMap((p) => p.moras.map((m) => m.text))) : texts, accent);
       try {
         q.accent_phrases = await accentPhrases(nota, sp, true);
       } catch {

@@ -83,6 +83,15 @@ export type EnginePhrase = { moras: EngineMora[]; accent: number; pause_mora?: E
 
 const engineMoras = (phrases: EnginePhrase[]) => canonMoras(phrases.flatMap((p) => p.moras.map((m) => m.text)));
 export const engineReading = (phrases: EnginePhrase[]) => phrases.map((p) => p.moras.map((m) => m.text).join("")).join("／");
+/**
+ * 讀音對、只有重音要覆蓋時，合成用的拍：以引擎的發音為主（経営 ケエエエ；假名 ケイエイ 會把イ唸出來），
+ * 但引擎寫成ウ／イ、假名那邊已經是長音（オ／エ）的拍用長音（降水量：引擎リョウ、假名轉的リョオ）。拍數不同就照引擎的。
+ */
+export function preferLongVowels(engine: string[], kana: string[]): string[] {
+  if (engine.length !== kana.length) return engine;
+  return engine.map((m, i) => ((m === "ウ" && kana[i] === "オ") || (m === "イ" && kana[i] === "エ") ? kana[i] : m));
+}
+
 /** 重音寫成 AquesTalk 風：核的那一拍後面加 '（VOICEVOX 的平板＝核在最後一拍） */
 export const notation = (moras: string[], accent: number) => moras.map((m, i) => m + (i === accent - 1 ? "'" : "")).join("");
 
@@ -236,6 +245,8 @@ export type WordPlan = {
   accent: number | null;
   /** true＝不用引擎的結果，改用我的假名（＋聲調）合成 */
   override: boolean;
+  /** 引擎的讀音和我的一樣（只有重音不對或被切開）：合成時用引擎的發音（ケエエエ），不要用假名（ケイエイ 會一個一個唸成 i） */
+  readingOk: boolean;
   note: string;
 };
 
@@ -268,7 +279,7 @@ export function planWord(src: { word: string; reading: string; pitch: number | n
           : override
             ? WORD_VERDICT.override
             : WORD_VERDICT.ok;
-  return { verdict, kana, engineKana: engineReading(engine), engineAccent, accent, override, note: notes.join("；") };
+  return { verdict, kana, engineKana: engineReading(engine), engineAccent, accent, override, readingOk, note: notes.join("；") };
 }
 
 // ── 例句 ─────────────────────────────────────────────

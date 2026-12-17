@@ -15,6 +15,7 @@ import {
   planSentence,
   rubyBeforeMisaligned,
   planWord,
+  preferLongVowels,
   readingCount,
   sentenceInput,
   shapePitch,
@@ -95,6 +96,20 @@ describe("words", () => {
   it("forces one accent phrase when the engine splits a word that has 聲調", () => {
     const p = planWord({ word: "履歴書", reading: "りれきしょ", pitch: 0 }, eng("リレキ/ショ'"));
     expect(p.override).toBe(true);
+  });
+  it("marks readingOk when only the pitch or the split differs (synthesise from the engine's moras, not the kana)", () => {
+    // 経営する：引擎唸 ケエエエ／スル（讀音對、被切開）→ 用引擎的拍；用假名 ケイエイ 會把イ唸出來
+    expect(planWord({ word: "経営する", reading: "けいえいする", pitch: 0 }, eng("ケエエエ/スル'"))).toMatchObject({ override: true, readingOk: true });
+    expect(planWord({ word: "今日", reading: "きょう", pitch: 1 }, eng("コ'ンニチ")).readingOk).toBe(false);
+  });
+  it("keeps long vowels from the kana path when the engine spells them ウ／イ", () => {
+    // 経営：引擎的 ケエエエ 本來就對
+    expect(preferLongVowels([..."ケエエエスル"], [..."ケイエイスル"]).join("")).toBe("ケエエエスル");
+    // 降水量：引擎 リョウ、假名轉的 リョオ → 用長音
+    expect(preferLongVowels([..."コオスイリョウ"], [..."コオスイリョオ"]).join("")).toBe("コオスイリョオ");
+    // 母の日：假名那邊唸錯（ワワ）不採用，只換長音
+    expect(preferLongVowels([..."ハハノヒ"], [..."ワワノヒ"]).join("")).toBe("ハハノヒ");
+    expect(preferLongVowels([..."アメ"], [..."アメエ"]).join("")).toBe("アメ");
   });
 });
 
