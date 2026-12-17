@@ -86,6 +86,7 @@
 - **同一頁只換參數的切換**（例：動詞變化表的形／組）：Next 換參數時不顯示 loading，資料回來前畫面不動，網路慢就像沒反應。資料量不大的就整包給 client 元件、在手機上切（紀錄頁那天的類型篩選 `src/app/history/DayAttempts.tsx`，2026-12-10；`src/app/ja/verbs/VerbTable.tsx`，`history.replaceState` 同步網址）；"use client" 檔案匯出的常數伺服器端拿不到值，共用常數放普通模組（`groups.ts`）。
 - **紀錄頁停在原地**（2026-12-10，`src/app/history/KeepScroll.tsx`）：點月曆日期、換月份的連結雖然 `scroll={false}`，Next.js 15.5 換頁後還是 focus 新內容的 h1，畫面跳回頁首。這類連結加 `data-keep-scroll`（左右滑換月份呼叫 `keepScroll()`），點之前記下位置、新內容掛上後 rAF 捲回去；`history/loading.tsx` 做得很高，載入中不會把捲動位置夾回 0。
 - **底部分頁記住上次的頁**（2026-12-17 使用者要的，`src/components/BottomNav.tsx`、`src/lib/navMemory.ts`＋測試）：像 iPhone App，點別的分頁＝回到那個分頁上次看的頁（網址含單字卡 `w=` 等 replaceState 改過的參數＋捲動位置，存 sessionStorage `nav-last`，關掉 App 就重來）；已經在這個分頁再點一次＝回入口。頁面歸哪個分頁照網址前綴（/review/session 算複習）。
+- 日文單字卡標題旁有「‹ L{n-1}」「L{n+1} ›」直接換課（`src/app/ja/words/page.tsx`，2026-12-17 使用者要的，不用回課次清單；第 1、15 課只有一邊）。
 - 練習的底部按鈕（不會／送出／下一題）一律 `sticky bottom-24`：答完詳解變長也不用往下拉（2026-12-10 使用者要求）。
 - 登入限流：同一來源連錯 5 次鎖 10 分鐘（記在記憶體，`src/lib/loginLimit.ts`）。
 - 配色：中性色調暖（配合 Life Planner），主色藍和狀態色不變；圖示改藍色。
