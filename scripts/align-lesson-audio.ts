@@ -11,6 +11,8 @@
  *   npm run align-audio -- --all
  *   --book 初級   初級（預設初中級）
  *   --track A08   只做這一軌      --force   重新聽寫（不用上次的 Whisper 結果）
+ *   --no-snap     不把切點吸到停頓上（audioSnap.ts；預設會吸）
+ * 短文朗讀（VOICEVOX）不在這裡做，秒數由 gen-audio --story 寫。
  *
  * 輸出（audio-out/lesson-align/，不進 git）：mp3、Whisper 結果，和 report.csv（每句對到幾成、秒數）。
  * Notion 改了課文（不是只補振假名、翻譯）就重跑那一課。
@@ -23,6 +25,7 @@ import { Client, isFullBlock } from "@notionhq/client";
 import { findChildPages } from "../src/lib/childPages";
 import { LESSON_AUDIO_PAGE, LESSON_AUDIO_PAGE_SHOKYU, TEXTBOOK_INDEX_PARENTS } from "../src/lib/config";
 import { audioKey, LESSON_PLANS, lessonRows, parseIndexPage, type AudioBook, type IndexBlock, type TranscriptLine } from "../src/lib/lessonAudio";
+import { findGaps, frameDb, snapToGaps } from "../src/lib/audioSnap";
 import { isSeparator, lineHash, lineUnits, normalizeLine, trackLines, type TimingEntry, type TimingFile } from "../src/lib/lessonTiming";
 
 const argv = process.argv.slice(2);
@@ -195,6 +198,18 @@ function timeLines(lines: TranscriptLine[], chars: Char[], duration: number): Li
   });
 }
 
+/** 16-bit 單聲道 wav → -1～1 */
+function readWav(file: string): { samples: Float32Array; rate: number } {
+  const buf = readFileSync(file);
+  const rate = buf.readUInt32LE(24);
+  let p = 12;
+  while (p + 8 <= buf.length && buf.toString("ascii", p, p + 4) !== "data") p += 8 + buf.readUInt32LE(p + 4);
+  const n = Math.floor(Math.min(buf.readUInt32LE(p + 4), buf.length - p - 8) / 2);
+  const samples = new Float32Array(n);
+  for (let i = 0; i < n; i++) samples[i] = buf.readInt16LE(p + 8 + i * 2) / 32768;
+  return { samples, rate };
+}
+
 const durationOf = (file: string) =>
   Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file]).toString().trim());
 
@@ -233,6 +248,8 @@ async function main() {
     const transcript = parseIndexPage((await allChildren(page.id)).map((b): IndexBlock => ({ type: b.type, text: richText(b), bold: boldPrefix(b) })));
     for (const row of lessonRows(n, Object.keys(urls), book)) {
       if (!row.key || (only && row.key !== only)) continue;
+      // 短文朗讀是 VOICEVOX 合成的，秒數在合成時就記下了（gen-audio --story），不要用 Whisper 蓋掉
+      if (row.kind === "story") continue;
       // 一小段一個時間（點一段只播那段）：小段當成一句來對
       const lines: TranscriptLine[] = lineUnits(trackLines(row, transcript)).map((text) => ({ speaker: null, text }));
       const text = lines.filter((l) => !isSeparator(l)).map((l) => l.text.replace(/[（(][ぁ-ゖァ-ヺー]+[）)]/g, "")).join("");
@@ -241,7 +258,16 @@ async function main() {
         continue;
       }
       const chars = transcribe(row.key, urls[row.key], text);
-      const res = timeLines(lines, chars, durationOf(join(OUT, "wav", `${row.key}.wav`)));
+      const wavFile = join(OUT, "wav", `${row.key}.wav`);
+      const duration = durationOf(wavFile);
+      const res = timeLines(lines, chars, duration);
+      // 切點吸到音檔真正的停頓上（Whisper 的時間常差 0.2～0.5 秒）
+      if (!flag("no-snap")) {
+        const { samples, rate } = readWav(wavFile);
+        const db = frameDb(samples, rate);
+        const snapped = snapToGaps(res, findGaps(db), duration, db);
+        res.forEach((r, i) => Object.assign(r, snapped[i]));
+      }
       const avg = res.reduce((s, r) => s + r.ratio, 0) / res.length;
       // 寧可不能點，也不要點了播錯句：對不到一半的句子不給秒數（夾在兩句都很準的句子中間的短句例外：
       // 5 字以內的「はーい」「乾杯！」聽寫常漏，但時間由前後句決定；第一句、最後一句不算）；整軌平均不到六成（音檔和スクリプト對不上）整軌不給
