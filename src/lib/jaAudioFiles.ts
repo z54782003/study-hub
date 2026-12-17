@@ -1,5 +1,6 @@
 // 單字庫「發音檔」欄的檔名：{種類}-{內容雜湊 8 碼}-{產生設定雜湊 6 碼}.mp3
 //   種類：w＝單字、e1＝例句、e2＝例句2、u＝搭配・用法的一行（一頁可以有好幾個，靠內容雜湊對到是哪一行）
+//   d＝漢字庫「📘 詳解」的一句例句（2026-12-18 起，同樣放在漢字頁的「發音檔」欄，靠內容雜湊對到是哪一句）
 //   k＝漢字庫「例詞」的一行（2026-12-06 起，放在漢字頁的「發音檔」欄；一頁好幾個，靠內容雜湊對到是哪個例詞）
 //   內容雜湊：Notion 的文字（單字＋音標/假名＋聲調／例句／搭配那一行要念的日文）。App 用它判斷音檔還是不是最新的，對不上就退回瀏覽器發音。
 //   產生設定雜湊：語者、讀音表、比對規則的版本。腳本用它判斷要不要重產（換語者就全部重產）。
@@ -9,9 +10,9 @@ import type { AudioRef } from "./types";
 import { usageSpeechTexts } from "./usage";
 import { affixInput } from "./jaAudio";
 
-export type AudioKind = "w" | "e1" | "e2" | "u" | "k" | "b";
+export type AudioKind = "w" | "e1" | "e2" | "u" | "k" | "b" | "d";
 /** 每頁最多一個的種類；搭配（u）一行一個，另外用 usageAudioTexts */
-export type SingleKind = Exclude<AudioKind, "u" | "k" | "b">;
+export type SingleKind = Exclude<AudioKind, "u" | "k" | "b" | "d">;
 export const AUDIO_KINDS: SingleKind[] = ["w", "e1", "e2"];
 export const AUDIO_PROPERTY = "發音檔";
 
@@ -35,7 +36,7 @@ export const contentHash = (kind: AudioKind, text: string) => sha1(`${kind}\n${t
 export const audioFileName = (kind: AudioKind, content: string, gen: string) => `${kind}-${content}-${gen}.mp3`;
 
 export function parseAudioFileName(name: string): { kind: AudioKind; content: string; gen: string } | null {
-  const m = name.match(/^(w|e1|e2|u|k|b)-([0-9a-f]{8})-([0-9a-f]{6})\.mp3$/);
+  const m = name.match(/^(w|e1|e2|u|k|b|d)-([0-9a-f]{8})-([0-9a-f]{6})\.mp3$/);
   return m ? { kind: m[1] as AudioKind, content: m[2], gen: m[3] } : null;
 }
 
@@ -59,7 +60,7 @@ export function currentAudio(
   for (const f of files) {
     const p = parseAudioFileName(f.name);
     if (!p) continue;
-    if (p.kind === "k" || p.kind === "b") continue;
+    if (p.kind === "k" || p.kind === "b" || p.kind === "d") continue;
     if (p.kind === "u") {
       const text = usage.find((t) => contentHash("u", t) === p.content);
       if (text) (out.u ??= {})[text] = { url: f.url, expires: f.expires, fallback: `/api/vocab-audio/${pageId}/u-${p.content}` };
@@ -107,6 +108,23 @@ export function bizAudio(pageId: string, texts: string[], files: { name: string;
     const p = parseAudioFileName(f.name);
     const t = p?.kind === "b" ? byHash.get(p.content) : undefined;
     if (t) out[t] = { url: f.url, expires: f.expires, fallback: `/api/vocab-audio/${pageId}/b-${p!.content}` };
+  }
+  return out;
+}
+
+// ── 漢字庫「📘 詳解」的例句 ───────────────────────────
+
+/** 一句例句一個音檔（d-內容雜湊），內容＝例句的日文（「漢字（かな）」照原樣）；改了就退回瀏覽器發音 */
+export const detailExampleHash = (ja: string) => contentHash("d", ja);
+
+/** 伺服器端：漢字頁「發音檔」欄裡對得上目前詳解例句的音檔，key＝例句日文 */
+export function detailAudio(pageId: string, texts: string[], files: { name: string; url: string; expires: string | null }[]): Record<string, AudioRef> {
+  const out: Record<string, AudioRef> = {};
+  const byHash = new Map(texts.map((t) => [detailExampleHash(t), t]));
+  for (const f of files) {
+    const p = parseAudioFileName(f.name);
+    const t = p?.kind === "d" ? byHash.get(p.content) : undefined;
+    if (t) out[t] = { url: f.url, expires: f.expires, fallback: `/api/vocab-audio/${pageId}/d-${p!.content}` };
   }
   return out;
 }

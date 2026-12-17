@@ -21,7 +21,7 @@ import { findChildPages } from "./childPages";
 import { bizSpeechLines, parseBizPage, type BizBlock, type BizContent } from "./biz";
 import { byRank, cleanQuery, matchingExamples, vocabCardHref } from "./lookup";
 import { bookOf, lessonNo, parseAnswers, type Book, type SpeakingSet } from "./speaking";
-import { AUDIO_PROPERTY, bizAudio, currentAudio, kanjiExampleAudio, kanjiExampleKey, type AudioSource, type CurrentAudio } from "./jaAudioFiles";
+import { AUDIO_PROPERTY, bizAudio, currentAudio, detailAudio, kanjiExampleAudio, kanjiExampleKey, type AudioSource, type CurrentAudio } from "./jaAudioFiles";
 import { NOTE_REVIEW_OPTIONS } from "./noteReview";
 import { tedDoneChange } from "./tedLog";
 import { dayStats, monthEnd, shiftMonth, streak, type DayStat } from "./history";
@@ -340,7 +340,13 @@ export async function getN3Detail(id: string): Promise<N3Detail | null> {
   const page = await getPage(id);
   const source = page.parent.type === "data_source_id" ? page.parent.data_source_id.replace(/-/g, "") : "";
   if (![DS.n3Words, DS.n3Grammar, DS.kanji].some((ds) => ds.replace(/-/g, "") === source)) throw new Error("不是 N3 單字、文型或漢字的頁面");
-  return parseDetail((await allChildren(id)).map((b) => ({ type: b.type, text: richText(b) })));
+  const d = parseDetail((await allChildren(id)).map((b) => ({ type: b.type, text: richText(b) })));
+  // 漢字庫的詳解例句有 VOICEVOX 音檔（gen-audio --kanji，d-內容雜湊）；N3 單字・文型沒有
+  if (d && source === DS.kanji.replace(/-/g, "")) {
+    const audio = detailAudio(page.id, d.examples.map((e) => e.ja), files(page, AUDIO_PROPERTY));
+    d.examples = d.examples.map((e) => (audio[e.ja] ? { ...e, audio: audio[e.ja] } : e));
+  }
+  return d;
 }
 
 // ── 題庫練習／單字測驗（複習頁的篩選入口）──────────────────
@@ -414,6 +420,11 @@ export async function vocabAudioUrl(id: string, kind: string): Promise<string | 
   if (source === DS.kanji.replace(/-/g, "") && kind.startsWith("k-")) {
     const examples = kanjiExamples(p);
     return Object.values(kanjiExampleAudio(p.id, examples, files(p, AUDIO_PROPERTY))).find((a) => a.fallback.endsWith(`/${kind}`))?.url ?? null;
+  }
+  // 漢字庫的詳解例句（d-內容雜湊）
+  if (source === DS.kanji.replace(/-/g, "") && kind.startsWith("d-")) {
+    const d = parseDetail((await allChildren(p.id)).map((b) => ({ type: b.type, text: richText(b) })));
+    return Object.values(detailAudio(p.id, d?.examples.map((e) => e.ja) ?? [], files(p, AUDIO_PROPERTY))).find((a) => a.fallback.endsWith(`/${kind}`))?.url ?? null;
   }
   // ビジネス講義的台詞（b-內容雜湊）
   if (source === DS.bizLectures.replace(/-/g, "") && kind.startsWith("b-")) {

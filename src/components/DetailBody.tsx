@@ -19,7 +19,7 @@ function Examples({ list, mark }: { list: N3Detail["examples"]; mark: string }) 
             {e.kana && !hasReadings(e.ja) && <p className="text-[13px] text-muted" lang="ja">{e.kana}</p>}
             {e.zh && <p className="text-sm text-ink-2">{e.zh}</p>}
           </div>
-          <Speak text={e.ja} keep={keepWordJa(mark)} label={`播放例句${i + 1}`} />
+          <Speak text={e.ja} keep={keepWordJa(mark)} audio={e.audio} label={`播放例句${i + 1}`} />
         </div>
       ))}
     </section>

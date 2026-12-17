@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audioFileName, audioText, contentHash, currentAudio, genHash, kanjiExampleAudio, kanjiExampleKey, kanjiExampleText, parseAudioFileName, usageAudioTexts, type AudioSource } from "./jaAudioFiles";
+import { audioFileName, audioText, contentHash, currentAudio, detailAudio, detailExampleHash, genHash, kanjiExampleAudio, kanjiExampleKey, kanjiExampleText, parseAudioFileName, usageAudioTexts, type AudioSource } from "./jaAudioFiles";
 
 const src: AudioSource = { word: "速い", reading: "はやい", pitch: 2, ex1: "新幹線（しんかんせん）が速（はや）いです。", ex2: "", usage: "" };
 const nameFor = (kind: "w" | "e1" | "e2", s = src) => audioFileName(kind, contentHash(kind, audioText(kind, s)!), genHash({ speaker: "x" }));
@@ -62,5 +62,21 @@ describe("漢字例詞的音檔", () => {
     const audio = kanjiExampleAudio("pid", examples, files);
     expect(Object.keys(audio)).toEqual([kanjiExampleKey("本当", "ほんとう")]);
     expect(audio[kanjiExampleKey("本当", "ほんとう")].fallback).toMatch(/^\/api\/vocab-audio\/pid\/k-[0-9a-f]{8}$/);
+  });
+});
+
+describe("detailAudio（漢字詳解例句）", () => {
+  it("對得上目前例句的 d- 檔才用，例句改了就不用", () => {
+    const ja = "日本（にほん）の電車（でんしゃ）は静（しず）かだと思（おも）います。";
+    const files = [
+      { name: `d-${detailExampleHash(ja)}-abcdef.mp3`, url: "https://x/1", expires: null },
+      { name: `d-${detailExampleHash("舊的例句")}-abcdef.mp3`, url: "https://x/2", expires: null },
+      { name: `k-${detailExampleHash(ja)}-abcdef.mp3`, url: "https://x/3", expires: null },
+    ];
+    const out = detailAudio("pid", [ja], files);
+    expect(Object.keys(out)).toEqual([ja]);
+    expect(out[ja].url).toBe("https://x/1");
+    expect(out[ja].fallback).toBe(`/api/vocab-audio/pid/d-${detailExampleHash(ja)}`);
+    expect(parseAudioFileName(files[0].name)?.kind).toBe("d");
   });
 });

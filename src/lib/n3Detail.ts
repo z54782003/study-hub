@@ -7,7 +7,9 @@
 //   例句：日文｜かな｜中文
 //   比較：…
 
-export type N3Example = { ja: string; kana: string; zh: string };
+import type { AudioRef } from "./types";
+
+export type N3Example = { ja: string; kana: string; zh: string; audio?: AudioRef };
 export type N3Detail = {
   usage: string;
   forms: string[];

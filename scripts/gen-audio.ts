@@ -17,7 +17,7 @@
  *   npm run gen-audio -- --all --speaker 春日部つむぎ
  *   npm run gen-audio -- --story --speaker 春日部つむぎ  （話読聞書短文的朗讀：一課一個 mp3，放在課文音檔頁，秒數寫進 lessonTiming.json；--book 初級 只做一本、--lesson 3 只做一課）
  *   npm run gen-audio -- --biz --speaker 春日部つむぎ    （ビジネス講義的スクリプト・範例會話每句一個音檔，放在講義頁的「發音檔」欄）
- *   npm run gen-audio -- --kanji --speaker 春日部つむぎ   （漢字庫「例詞」每一行一個音檔，放在漢字頁的「發音檔」欄）
+ *   npm run gen-audio -- --kanji --speaker 春日部つむぎ   （漢字庫「例詞」每一行、「📘 詳解」每句例句各一個音檔，放在漢字頁的「發音檔」欄）
  *       全部日文單字。可以隨時 Ctrl-C，做完手上那個字就停；再跑一次會從沒做完的接著做
  *       （Notion 上已經有、內容沒變的音檔不會重產也不會重傳）。
  *   --force 不管 Notion 上有沒有，全部重產；--limit N 只做前 N 個字。
@@ -75,6 +75,7 @@ import {
   contentHash,
   genHash,
   kanjiExampleText,
+  detailExampleHash,
   parseAudioFileName,
   usageAudioTexts,
   type AudioKind,
@@ -82,6 +83,7 @@ import {
 } from "../src/lib/jaAudioFiles";
 import { bizSpeechLines, bizSpeechText, parseBizPage, type BizBlock } from "../src/lib/biz";
 import { findChildPages } from "../src/lib/childPages";
+import { parseDetail } from "../src/lib/n3Detail";
 import { LESSON_AUDIO_PAGE, LESSON_AUDIO_PAGE_SHOKYU, TEXTBOOK_INDEX_PARENTS } from "../src/lib/config";
 import { AUDIO_BOOKS, audioKey, parseIndexPage, storyKey, type AudioBook, type IndexBlock } from "../src/lib/lessonAudio";
 import { lineHash, lineUnits, trackLines, type TimingEntry, type TimingFile } from "../src/lib/lessonTiming";
@@ -90,7 +92,7 @@ const VOCAB_DS = "e4612b22-a490-4ba2-9ef5-11b2f07f8ccb";
 const VOICEVOX = process.env.VOICEVOX_URL ?? "http://localhost:50021";
 const OUT = "audio-out";
 const VOICE_TEST_SPEAKERS = ["春日部つむぎ", "冥鳴ひまり", "青山龍星"];
-const KIND_LABEL: Record<AudioKind, string> = { w: "單字", e1: "例句1", e2: "例句2", u: "搭配", k: "例詞", b: "台詞" };
+const KIND_LABEL: Record<AudioKind, string> = { w: "單字", e1: "例句1", e2: "例句2", u: "搭配", k: "例詞", b: "台詞", d: "詳解例句" };
 const KANJI_DS = "a05cd8c3-2228-4aca-af1f-d7d6d95f3980";
 const BIZ_DS = "432097c5-7668-812d-8ee6-000b60c6f821";
 // 合成參數（改了會讓所有音檔重產）
@@ -552,7 +554,9 @@ async function runKanji(notion: Client, speakerName: string) {
   const sp = await findSpeaker(speakerName);
   const settings = { rules: JA_AUDIO_RULES, speaker: [sp.name, sp.id], synth: SYNTH, table: FIXED_READINGS, sayAs: SAY_AS_JA };
   const gen = genHash({ ...settings, kanji: 1 });
-  console.log(`語者：${sp.name}，漢字例詞設定雜湊 ${gen}${dry ? "，只比對不上傳" : ""}`);
+  const dGen = genHash({ ...settings, detail: 1 });
+  const only = new Set(opts("page").flatMap((s) => s.split(",")).map((s) => s.replace(/-/g, "")));
+  console.log(`語者：${sp.name}，漢字例詞設定雜湊 ${gen}、詳解例句 ${dGen}${dry ? "，只比對不上傳" : ""}`);
   let stop = false;
   process.on("SIGINT", () => {
     if (stop) process.exit(130);
@@ -574,6 +578,7 @@ async function runKanji(notion: Client, speakerName: string) {
   let done = 0;
   for (const page of pages) {
     if (stop) break;
+    if (only.size && !only.has(page.id.replace(/-/g, ""))) continue;
     const kanji = textProp(page, "漢字");
     const chapter = selectProp(page, "章") || "未分章";
     const examples = textProp(page, "例詞")
@@ -585,9 +590,22 @@ async function runKanji(notion: Client, speakerName: string) {
       const name = audioFileName("k", contentHash("k", kanjiExampleText(word, reading)), gen);
       return [name, { word, reading, name }] as const;
     })).values()];
-    const wanted = new Set(targets.map((t) => t.name));
     const uploads: { kind: AudioKind; name: string; id: string }[] = [];
     try {
+      // 「📘 詳解」的例句（d-）：跟課本例句一樣照「漢字（かな）」逐拍比對
+      const detail = parseDetail(await bizBlocks(notion, page.id));
+      const sentences = [...new Map((detail?.examples ?? []).filter((e) => /[\p{L}\p{N}]/u.test(e.ja)).map((e) => [e.ja, { ja: e.ja, name: audioFileName("d", detailExampleHash(e.ja), dGen) }])).values()];
+      const wanted = new Set([...targets.map((t) => t.name), ...sentences.map((s) => s.name)]);
+      for (const [i, s] of sentences.entries()) {
+        if (existing.some((f) => f.name === s.name) && !force) {
+          rows.push([chapter, kanji, s.ja, "", "", "", "", "Notion 上已有、沒變（略過）"]);
+          continue;
+        }
+        const r = await makeSentence(s.ja, sp, !dry);
+        rows.push([chapter, kanji, s.ja, "", r.input, r.engine, r.done.verdict, dry ? "只比對" : "新產生"]);
+        const listen = join(OUT, "files", "漢字詳解", safeName(chapter), `${safeName(kanji)}_${i + 1}.mp3`);
+        if (r.wav) uploads.push({ kind: "d", name: s.name, id: await save(notion, r.wav, s.name, listen) });
+      }
       for (const t of targets) {
         if (existing.some((f) => f.name === t.name) && !force) {
           rows.push([chapter, kanji, t.word, t.reading, "", "", "", "Notion 上已有、沒變（略過）"]);
