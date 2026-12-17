@@ -443,6 +443,7 @@ const toVocab = (p: Page): VocabItem => {
   audio: audio.w,
   usageAudio: audio.u,
   lesson: select(p, "課次"),
+  cefr: select(p, "CEFR"),
   lang: select(p, "語言") === "🇬🇧 英文" ? "en" : "ja",
   status: select(p, "熟悉度"),
   right: num(p, "答對次數"),
@@ -495,7 +496,10 @@ function choiceOnly(items: VocabItem[]): VocabItem[] {
 async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<VocabItem[]> {
   const and: object[] = [{ property: "語言", select: { equals: s.lang === "en" ? "🇬🇧 英文" : "🇯🇵 日文" } }];
   // 收藏的字：精通的也出（自己標的就是想再練）
-  if (s.fav) return pickVocab([...and, FAV_FILTER], s);
+  if (s.fav) {
+    if (s.group) and.push(s.lang === "en" ? { property: "CEFR", select: { equals: s.group } } : { property: "課次", select: { equals: s.group } });
+    return pickVocab([...and, FAV_FILTER], s);
+  }
   if (s.lang === "en") and.push(...englishFilter(s.cefr, s.topic), { property: "熟悉度", status: { does_not_equal: "精通" } });
   // 指定課本：用單字頁同一份一課一包的快取（答題後 revalidateTag("vocab") 會清掉，熟悉度不會舊）。
   // 以前超過 3 課改成即時查、再一頁一頁讀，加上每課讀課本單字表，請求太多被 Notion 限流，60 秒逾時（2026-12-10）。
@@ -533,9 +537,9 @@ export async function getReviewItems(s: ReviewSource): Promise<ReviewItem[]> {
   if (s.src === "mistakes") return (await getMistakes()).slice(0, 30);
   if (s.src === "verb") return verbQuiz(s);
   if (s.src === "kanji") return kanjiQuiz(s);
-  if (s.src === "n3fav") return shuffle(await getFavorites("n3")).slice(0, s.count) as N3WordItem[];
+  if (s.src === "n3fav") return shuffle((await getFavorites("n3")) as N3WordItem[]).filter((n) => !s.group || n.level === s.group).slice(0, s.count);
   if (useMock()) {
-    if (s.src === "vocab" && s.fav) return (await getFavorites(s.lang)) as VocabItem[];
+    if (s.src === "vocab" && s.fav) return ((await getFavorites(s.lang)) as VocabItem[]).filter((v) => !s.group || (s.lang === "en" ? v.cefr : v.lesson) === s.group);
     if (s.src !== "vocab") return mockReview().filter((i) => i.kind === "quiz");
     // 預覽的聽寫：假的音檔網址（播不了就退回瀏覽器發音）
     if (s.qmode !== "listen") return mockVocab();
@@ -646,7 +650,8 @@ export async function kanjiChapterCounts(): Promise<Record<string, number>> {
 }
 
 async function kanjiQuiz(s: Extract<ReviewSource, { src: "kanji" }>): Promise<KanjiItem[]> {
-  const all = s.fav ? ((await getFavorites("kanji")) as KanjiItem[]) : await getKanji(s.chapters);
+  // 收藏：可再限章（收藏頁的篩選）
+  const all = s.fav ? ((await getFavorites("kanji")) as KanjiItem[]).filter((k) => !s.chapters.length || s.chapters.includes(k.chapter ?? "")) : await getKanji(s.chapters);
   const order = practiceOrder(today());
   return shuffle(all)
     .sort((a, b) => order({ status: a.status, last: a.lastReviewed }, { status: b.status, last: b.lastReviewed }))

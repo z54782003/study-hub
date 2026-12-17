@@ -79,6 +79,8 @@ export type VocabItem = {
   usage: string;
   examples: { ja: string; zh: string; audio?: AudioRef }[];
   lesson: string | null;
+  /** 英文的 CEFR（收藏頁篩選用） */
+  cefr?: string | null;
   lang: "ja" | "en";
   /** 單字的發音檔；沒有（英文、帶「〜」、還沒產生、內容改過）就用瀏覽器發音 */
   audio?: AudioRef;
@@ -128,11 +130,11 @@ export type ReviewSource =
   | { src: "due" }
   | { src: "mistakes" }
   | { src: "bank"; level: string | null; lessons: number[]; qtype: string | null; scope: "weak" | "all"; count: number; biz?: number[] }
-  | { src: "vocab"; lang: "ja" | "en"; level: string | null; lessons: number[]; count: number; section?: string; cefr?: string; topic?: string; qmode?: "choice" | "fill" | "listen"; fav?: boolean }
+  | { src: "vocab"; lang: "ja" | "en"; level: string | null; lessons: number[]; count: number; section?: string; cefr?: string; topic?: string; qmode?: "choice" | "fill" | "listen"; fav?: boolean; group?: string }
   | { src: "verb"; forms: string[]; groups: string[]; judge: boolean; count: number }
   | { src: "kanji"; chapters: string[]; count: number; fav?: boolean }
   /** 收藏的 N3 單字 */
-  | { src: "n3fav"; count: number };
+  | { src: "n3fav"; count: number; group?: string };
 
 export type GradeMethod = "自動比對" | "AI" | "自評";
 

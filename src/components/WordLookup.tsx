@@ -3,6 +3,7 @@ import { WordRuby } from "@/components/Ruby";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Ruby } from "./Ruby";
+import { FavStar } from "@/components/FavStar";
 import { Speak } from "./Speak";
 import { speakableJa } from "@/lib/speech";
 import { cleanQuery, isJapanese } from "@/lib/lookup";
@@ -145,6 +146,7 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
                   )}
                   <Speak text={v.lang === "en" ? v.word : speakableJa(v.reading, v.word)} lang={v.lang} audio={v.audio} label="播放讀音" className="-my-2" />
                   <span className="ml-auto" />
+                  <FavStar id={v.id} className="-my-2" />
                   {v.href ? (
                     <Link href={v.href} onClick={onNavigate} className="shrink-0 text-xs font-semibold text-accent">
                       單字卡 →
@@ -189,6 +191,7 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
                     {[k.on && `音 ${k.on}`, k.kun && `訓 ${k.kun}`].filter(Boolean).join("・")}
                   </span>
                   <span className="ml-auto" />
+                  <FavStar id={k.id} className="-my-2" />
                   <NotionLink url={k.url} />
                 </div>
                 <p className="text-sm">{k.meaning}</p>
@@ -231,6 +234,7 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
                   )}
                   <Speak text={n.reading || n.word} label="播放讀音" className="-my-2" />
                   <span className="ml-auto" />
+                  <FavStar id={n.id} className="-my-2" />
                   <NotionLink url={n.url} />
                 </div>
                 <p className="text-sm">

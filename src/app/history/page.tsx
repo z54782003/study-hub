@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { getGoals, getHistoryView, today } from "@/lib/data";
+import { getFavorites, getGoals, getHistoryView, today } from "@/lib/data";
+import { favTab } from "@/lib/favorites";
+import { FavoritesView, type FavLists } from "./FavoritesView";
 import { Icon } from "@/components/Icon";
 import { MonthSwipe } from "./MonthSwipe";
 import { DayAttempts } from "./DayAttempts";
@@ -18,23 +20,24 @@ const SHADES = ["bg-card-2", "bg-h1", "bg-h2", "bg-h3", "bg-h4"];
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
 const pctOf = (ok: number, n: number) => (n ? Math.round((ok / n) * 100) : 0);
 
-export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ d?: string; m?: string; k?: string; tab?: string }> }) {
+export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ d?: string; m?: string; k?: string; tab?: string; t?: string; g?: string }> }) {
   const q = await searchParams;
   const now = today();
   const thisMonth = now.slice(0, 7);
   const month = q.m && /^\d{4}-\d{2}$/.test(q.m) && q.m <= thisMonth ? q.m : thisMonth;
   const selected = q.d && /^\d{4}-\d{2}-\d{2}$/.test(q.d) && q.d <= now ? q.d : month === thisMonth ? now : `${month}-01`;
-  const tab = q.tab === "journal" || q.tab === "money" ? q.tab : "study";
+  const tab = q.tab === "journal" || q.tab === "money" || q.tab === "fav" ? q.tab : "study";
   const view = `${tab}|${month}|${selected}`;
   const tabs = (
     <>
       <h1 className="mb-3 text-[28px] leading-[34px] font-bold">紀錄</h1>
-      <nav aria-label="紀錄分類" className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-card-2 p-1 text-sm font-semibold">
+      <nav aria-label="紀錄分類" className="mb-4 grid grid-cols-4 gap-1 rounded-xl bg-card-2 p-1 text-sm font-semibold">
         {(
           [
             ["study", "學習"],
             ["journal", "日記"],
             ["money", "記帳"],
+            ["fav", "收藏"],
           ] as const
         ).map(([k, label]) => (
           <Link
@@ -56,6 +59,16 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <MoneyTab month={month} thisMonth={thisMonth} />
       </KeepScroll>
     );
+  if (tab === "fav") {
+    // 四類收藏一次讀完，切換和篩選都在手機上做
+    const [ja, en, kanji, n3] = await Promise.all((["ja", "en", "kanji", "n3"] as const).map((t) => getFavorites(t)));
+    return (
+      <>
+        {tabs}
+        <FavoritesView lists={{ ja, en, kanji, n3 } as FavLists} tab={favTab(q.t)} group={q.g ?? null} />
+      </>
+    );
+  }
   if (tab === "journal")
     return (
       <KeepScroll key={view}>

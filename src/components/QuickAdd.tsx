@@ -78,7 +78,7 @@ export function QuickAdd() {
     <>
       {menu && <div className="fixed inset-0 z-30" onClick={() => setMenu(false)} aria-hidden />}
       {FAB_PATHS.includes(path) && (
-        <div className="fixed right-4 bottom-[calc(49px+env(safe-area-inset-bottom)+16px)] z-30 flex flex-col items-end gap-2 md:right-[max(1rem,calc(50%-380px+1rem))]">
+        <div className="quick-add-fab fixed right-4 bottom-[calc(49px+env(safe-area-inset-bottom)+16px)] z-30 flex flex-col items-end gap-2 md:right-[max(1rem,calc(50%-380px+1rem))]">
           {menu && (
             <ul className="flex flex-col items-end gap-2" role="menu" aria-label="快速新增">
               {items.map(([icon, label, act]) => (

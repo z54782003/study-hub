@@ -137,8 +137,8 @@
 - 尊敬動詞是一個一個背的特別字：選「尊敬動詞」時不顯示 G1／G2／G3 分組，全部列在「特別尊敬動詞」一段，練習也不分組（使用者要的）。
 
 ## 收藏（⭐，2026-12-17）
-- 單字庫、漢字庫、N3 單字庫各有勾選欄位「⭐ 收藏」（使用者同意新增）。單字卡（日文／英文／ビジネス，`LessonCards`）、漢字表（`src/app/ja/kanji/KanjiCard.tsx`，漢字表和收藏頁共用）、N3 單字卡（文型沒有）右上角星號（`src/components/FavStar.tsx`）：全 App 共用一份 id 清單（`GET /api/favorites`，unstable_cache tag `fav`、只讀收藏一欄），點了先變、再 `POST /api/favorites { id, on }` 寫回 Notion，失敗改回並提示。按星號不會清單字卡的快取（星號狀態不放在卡片資料裡）。
-- 收藏頁 `/favorites?t=ja|en|kanji|n3`（入口在日文、英文頁）：翻卡＋只練收藏（`fav=1`：日英單字走 `pickVocab`，精通的也出、沒有聽寫；漢字 `src=kanji&fav=1`；N3 `src=n3fav`）。
+- 單字庫、漢字庫、N3 單字庫各有勾選欄位「⭐ 收藏」（使用者同意新增）。星號（`src/components/FavStar.tsx`）在：單字卡（日文／英文／ビジネス，`LessonCards`）、漢字表（`src/app/ja/kanji/KanjiCard.tsx`，漢字表和收藏共用）、N3 單字卡（文型沒有）、查單字的結果（三個庫都有）。全 App 共用一份 id 清單（`GET /api/favorites`，unstable_cache tag `fav`、只讀收藏一欄），點了先變、再 `POST /api/favorites { id, on }` 寫回 Notion，失敗改回並提示。按星號不會清單字卡的快取（星號狀態不放在卡片資料裡）。
+- 收藏放在**紀錄頁「收藏」分頁**（`/history?tab=fav&t=ja|en|kanji|n3&g=`，使用者要的；`src/app/history/FavoritesView.tsx`）：四類一次讀完，切換類別和篩選都在 client 做；篩選＝日文課次、英文 CEFR、漢字章、N3 級（`favGroups`，`src/lib/favorites.ts`＋測試，只有一組時不顯示）。翻卡＋「練習這些」帶著篩選（`fav=1`＋`g=`：日英單字走 `pickVocab`，精通的也出、沒有聽寫；漢字 `src=kanji&fav=1&chapters=`；N3 `src=n3fav&g=`）。這個分頁把右下角「＋」藏起來（`body[data-no-fab]`，卡片底部有按鈕會擋到）。舊網址 `/favorites` 轉過來；日文、英文頁沒有入口。
 
 ## 練習（`src/lib/choices.ts`）
 - **單字測驗只考課本的字**（2026-12-09，`textbookOnly`（`src/lib/lessonOrder.ts`）＋測試）：日文指定課本（初級／初中級）時，每課只出課本索引「📒 單字表」上有的字（含「補」小節：もう一度聞こう等），老師補充、表上沒有的不考（單字分頁照樣顯示在「補充」；在「補充」分頁按練習就只出補充的字，2026-12-15）。老師補充的詞課次照課堂筆記填（2026-12-15 初級補 32、初中級補 22、未分類改課次 105，備註「初級／初中級課堂補充（課堂筆記）」）。讀不到單字表的課不過濾：初級的索引頁是「ことば」逗號列表，不是表格，所以初級照舊全部出（初級單字庫本來就幾乎都是課本的字）。

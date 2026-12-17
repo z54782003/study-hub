@@ -149,3 +149,8 @@ rt { font-size: 0.5em; color: var(--muted); font-weight: 400; }
 @media (prefers-reduced-motion: reduce) {
   .flip-in { animation: fade-in 200ms ease-out; }
 }
+
+/* 紀錄頁「收藏」的單字卡底部有上一個／下一個，右下角「＋」會擋到（FavoritesView 設 data-no-fab） */
+body[data-no-fab] .quick-add-fab {
+  display: none;
+}

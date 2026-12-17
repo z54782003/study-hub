@@ -30,6 +30,11 @@ describe("parseSource / sourceQuery", () => {
     const kanji: ReviewSource = { src: "kanji", chapters: [], count: 50, fav: true };
     expect(parseSource(new URLSearchParams(sourceQuery(kanji)))).toEqual(kanji);
     expect(parseSource(new URLSearchParams("src=n3fav&count=30"))).toEqual({ src: "n3fav", count: 30 });
+    // 收藏頁的篩選（課次、等級、級）跟著帶到練習
+    const lesson: ReviewSource = { src: "vocab", lang: "ja", level: null, lessons: [], count: 50, fav: true, qmode: "choice", group: "初級 L3" };
+    expect(parseSource(new URLSearchParams(sourceQuery(lesson)))).toEqual(lesson);
+    const n3: ReviewSource = { src: "n3fav", count: 50, group: "N2+" };
+    expect(parseSource(new URLSearchParams(sourceQuery(n3)))).toEqual(n3);
     // 收藏沒有聽寫（不保證有音檔）：改成選擇
     expect(parseSource(new URLSearchParams("src=vocab&lang=ja&fav=1&qmode=listen"))).toMatchObject({ fav: true, qmode: "choice" });
   });
