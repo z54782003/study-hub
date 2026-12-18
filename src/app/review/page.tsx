@@ -37,6 +37,9 @@ export default async function ReviewHub() {
           detail={nextExam ? `下一場：${nextExam.date.slice(5).replace("-", "/")} ${nextExam.name}（${nextExam.scope}）` : "依考試範圍出題"}
         />
       </div>
+      <div className="mt-2.5">
+        <EntryCard href="/review/mock" icon="target" tone="exam" title="N3 模擬試験" detail="照 JLPT 時間作答・交卷算分、看合格線" />
+      </div>
       <h2 className="mt-6 mb-2 text-sm font-semibold text-muted">錯題</h2>
       <EntryCard
         href="/mistakes"
