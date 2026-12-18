@@ -97,7 +97,13 @@ export type MockMistake = MockQuestion & { paper: string };
 export async function getMockMistakes(): Promise<MockMistake[]> {
   if (useMock()) return MOCK_PAPER.filter((q) => q.id !== "m1").map((q) => ({ ...q, paper: "第1回" }));
   const [attempts, pages] = await Promise.all([
-    queryAll(DS.attempts, { property: "類型", select: { equals: "模擬試験" } }, [{ property: "日期", direction: "descending" }], 5000, ["日期", "結果", "來源頁面"]),
+    // 還沒交過模擬卷時「類型」沒有「模擬試験」這個選項，Notion 會報錯：當成沒有作答
+    queryAll(DS.attempts, { property: "類型", select: { equals: "模擬試験" } }, [{ property: "日期", direction: "descending" }], 5000, ["日期", "結果", "來源頁面"]).catch(
+      (e: unknown) => {
+        if (e instanceof Error && /select option .*模擬試験.* not found/.test(e.message)) return [];
+        throw e;
+      },
+    ),
     queryAll(DS.mockExam, undefined, [{ property: "順序", direction: "ascending" }], 3000),
   ]);
   const rows = attempts.flatMap((p) => {
