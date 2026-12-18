@@ -653,6 +653,7 @@ async function runN3(notion: Client, speakerName: string) {
   const sp = await findSpeaker(speakerName);
   const settings = { rules: JA_AUDIO_RULES, speaker: [sp.name, sp.id], synth: SYNTH, table: FIXED_READINGS, sayAs: SAY_AS_JA };
   const dGen = genHash({ ...settings, detail: 1 }); // 跟漢字詳解例句同一套設定
+  const wGen = genHash({ ...settings, n3: 1 }); // N3 單字本身（沒有聲調，不塑形）
   const onlyDb = opt("only");
   const only = pageIds();
   console.log(`語者：${sp.name}，詳解例句設定雜湊 ${dGen}${dry ? "，只比對不上傳" : ""}`);
@@ -684,9 +685,19 @@ async function runN3(notion: Client, speakerName: string) {
         const detail = parseDetail(await bizBlocks(notion, page.id));
         const sentences = [...new Map((detail?.examples ?? []).filter((e) => /[\p{L}\p{N}]/u.test(e.ja)).map((e) => [e.ja, { ja: e.ja, name: audioFileName("d", detailExampleHash(e.ja), dGen) }])).values()];
         const existing = filesProp(page, AUDIO_PROPERTY);
-        // 欄位裡不是 d- 的檔（以後別的用途）照留
-        const wanted = new Set([...sentences.map((s) => s.name), ...existing.filter((f) => parseAudioFileName(f.name)?.kind !== "d").map((f) => f.name)]);
+        // N3 單字本身（w-）：跟漢字例詞一樣送詞、比對讀音，對不上改送讀音
+        const src: AudioSource = { word: name, reading: textProp(page, "讀音 / 요미가나"), pitch: null, ex1: "", ex2: "", usage: "" };
+        const wText = db === "單字" && (isAffix(src.word) || wordInput(src.word)) ? audioText("w", src) : null;
+        const wName = wText ? audioFileName("w", contentHash("w", wText), wGen) : null;
+        // 欄位裡不是 d-／w- 的檔（以後別的用途）照留
+        const wanted = new Set([...sentences.map((s) => s.name), ...(wName ? [wName] : []), ...existing.filter((f) => !["d", "w"].includes(parseAudioFileName(f.name)?.kind ?? "")).map((f) => f.name)]);
         const uploads: { kind: AudioKind; name: string; id: string }[] = [];
+        if (wName && (!existing.some((f) => f.name === wName) || force)) {
+          const r = await makeWord(src, sp, !dry);
+          rows.push([db, name, `（單字）${src.reading}`, r.input, r.plan.engineKana, r.plan.verdict === WORD_VERDICT.noPitch ? (r.plan.override ? "已用讀音覆蓋" : "一致") : r.plan.verdict, dry ? "只比對" : "新產生"]);
+          const listen = join(OUT, "files", `N3${db}`, `${safeName(name)}_單字.mp3`);
+          if (r.wav) uploads.push({ kind: "w", name: wName, id: await save(notion, r.wav, wName, listen) });
+        }
         for (const [i, s] of sentences.entries()) {
           if (existing.some((f) => f.name === s.name) && !force) {
             rows.push([db, name, s.ja, "", "", "", "Notion 上已有、沒變（略過）"]);

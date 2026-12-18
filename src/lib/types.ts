@@ -57,6 +57,8 @@ export type N3WordItem = {
   level: string | null;
   status: string | null;
   source: "batch" | "due";
+  /** VOICEVOX 發音檔（gen-audio --n3），沒有就瀏覽器發音 */
+  audio?: AudioRef | null;
 };
 
 export type GrammarItem = {

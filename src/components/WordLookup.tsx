@@ -232,7 +232,7 @@ export function WordLookup({ onNavigate }: { onNavigate?: () => void }) {
                       {n.reading}
                     </span>
                   )}
-                  <Speak text={n.reading || n.word} label="播放讀音" className="-my-2" />
+                  <Speak text={n.reading || n.word} audio={n.audio} label="播放讀音" className="-my-2" />
                   <span className="ml-auto" />
                   <FavStar id={n.id} className="-my-2" />
                   <NotionLink url={n.url} />

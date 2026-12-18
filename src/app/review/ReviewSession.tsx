@@ -691,7 +691,7 @@ function RecallDetail({ item }: { item: RecallItem }) {
     <div className="space-y-2 text-center">
       <p className="flex items-center justify-center gap-1 text-2xl" lang="ja">
         {item.reading}
-        <Speak text={speakableJa(item.reading, item.word)} />
+        <Speak text={speakableJa(item.reading, item.word)} audio={item.audio} />
       </p>
       <p className="text-xl font-semibold">{item.meaning}</p>
       <p className="text-sm text-muted">{[item.pos, item.level, item.status].filter(Boolean).join("・")}</p>

@@ -267,7 +267,16 @@ const toN3 = (p: Page, source: "batch" | "due"): N3WordItem => ({
   level: select(p, "JLPT Level"),
   status: select(p, "熟悉度_K"),
   source,
+  audio: n3WordAudio(p),
 });
+
+/** N3 單字的 VOICEVOX 發音檔（gen-audio --n3 的 w-）：內容雜湊對得上目前的單字＋讀音才用 */
+function n3WordAudio(p: Page) {
+  const f = files(p, AUDIO_PROPERTY);
+  if (!f.length) return null;
+  const src: AudioSource = { word: text(p, "單字 / 단어"), reading: text(p, "讀音 / 요미가나"), pitch: null, ex1: "", ex2: "", usage: "" };
+  return currentAudio(p.id, src, f).w ?? null;
+}
 
 const toGrammar = (p: Page): GrammarItem => ({
   kind: "grammar",
@@ -439,6 +448,7 @@ export async function vocabAudioUrl(id: string, kind: string): Promise<string | 
     const lines = bizSpeechLines(await cachedBizContent(p.id, p.last_edited_time));
     return Object.values(bizAudio(p.id, lines, files(p, AUDIO_PROPERTY))).find((a) => a.fallback.endsWith(`/${kind}`))?.url ?? null;
   }
+  if (source === DS.n3Words.replace(/-/g, "") && kind === "w") return n3WordAudio(p)?.url ?? null;
   if (source !== DS.vocab.replace(/-/g, "")) return null;
   const audio = vocabAudio(p);
   if (kind.startsWith("u-")) return Object.values(audio.u ?? {}).find((a) => a.fallback.endsWith(`/${kind}`))?.url ?? null;

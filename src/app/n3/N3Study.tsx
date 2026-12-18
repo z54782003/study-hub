@@ -39,7 +39,7 @@ function Head({ card }: { card: Card }) {
         <h1 className="pr-8 text-[44px] leading-tight font-bold tracking-[0.02em]" lang="ja">{card.word}</h1>
         <div className="-ml-1 flex items-center">
           <span className="pl-1 text-[17px] text-ink-2" lang="ja">{card.reading}</span>
-          <Speak text={speakableJa(card.reading, card.word)} label="播放讀音" />
+          <Speak text={speakableJa(card.reading, card.word)} audio={card.audio} label="播放讀音" />
         </div>
       </div>
       <div className="flex gap-1.5">
