@@ -193,7 +193,7 @@ export function MockExam({ paper, questions }: { paper: string; questions: MockQ
                   {q.audio && <audio controls preload="none" src={q.audio} className="w-full" />}
                   {q.passage && (
                     <p className="text-[15px] leading-loose whitespace-pre-wrap" lang="ja">
-                      {q.passage}
+                      <Marked text={q.passage} />
                     </p>
                   )}
                 </div>
@@ -203,7 +203,7 @@ export function MockExam({ paper, questions }: { paper: string; questions: MockQ
                   <span className="mr-1.5 text-xs text-muted">{q.no}</span>
                   <Marked text={q.prompt} />
                 </p>
-                <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                <div className={`mt-2 grid gap-1.5 ${q.options.every((o) => !o) ? "grid-cols-4" : "grid-cols-1 sm:grid-cols-2"}`}>
                   {q.options.map((o, k) => {
                     const on = st.picks[q.id] === k + 1;
                     return (

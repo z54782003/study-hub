@@ -23,12 +23,13 @@ export type MockQuestion = {
   explanation: string;
 };
 
-/** 選項欄：一行一個，前面的「1.」「１」「(1)」「①」拿掉 */
+/** 選項欄：一行一個，前面的「1.」「１」「(1)」「①」拿掉；只寫號碼的（聴解：選項只用聽的）留空白 */
 export function parseMockOptions(raw: string): string[] {
   return raw
     .split("\n")
-    .map((l) => l.trim().replace(/^(?:[(（]?[1-4１-４][)）.．、:：]?|[①②③④])\s*/, ""))
-    .filter(Boolean);
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => l.replace(/^(?:[(（]?[1-4１-４][)）.．、:：]?|[①②③④])\s*/, ""));
 }
 
 /** 文法・読解這一科裡，問題 1〜3 算文法（言語知識），問題 4 以後算読解；大題寫了「読解」也算読解 */

@@ -8,6 +8,8 @@ const q = (id: string, section: string, part: string, answer: number | null): Mo
 describe("mock exam", () => {
   it("parses option lines", () => {
     expect(parseMockOptions("1. かいしゃ\n２　がいしゃ\n(3) かいし\n④かいじゃ\n")).toEqual(["かいしゃ", "がいしゃ", "かいし", "かいじゃ"]);
+    // 聴解：選項只用聽的，只寫號碼
+    expect(parseMockOptions("1\n2\n3\n")).toEqual(["", "", ""]);
   });
   it("splits grammar and reading in the second section", () => {
     expect(scoreArea({ section: "文字・語彙", part: "問題1 漢字読み" })).toBe("言語知識");
