@@ -200,6 +200,12 @@ describe("sentences", () => {
     expect(rubyBeforeMisaligned(quiet, misalignedSegments(quiet, eng("シズ'カカ")), new Set())).toEqual([0]);
     expect(misalignedSegments(segs, eng("ヒヤ'ス")).size).toBe(0);
   });
+  it("後面的漢字唸錯被算在助詞上時，也試著改送那個漢字的讀音", () => {
+    const segs = parseSentence("図書館（としょかん）には入（はい）れません。");
+    const still = misalignedSegments(segs, eng("トショカンニワ/イレマセ'ン"));
+    const idx = segs.findIndex((s) => s.kind === "ruby" && s.base === "入");
+    expect(rubyBeforeMisaligned(segs, still, new Set())).toContain(idx);
+  });
   it("lists the old KEEP_ONE spots", () => {
     expect(keepOneHits(parseSentence("「明日（あした）は休（やす）みだ」と聞（き）いて、うれしくなりました。"))).toEqual(["と聞（き）いて"]);
     expect(keepOneHits(parseSentence("辞書（じしょ）は棚（たな）の上（うえ）にあります。"))).toEqual(["は棚（たな）の"]);

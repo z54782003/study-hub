@@ -106,6 +106,13 @@ const argv = process.argv.slice(2);
 const flag = (name: string) => argv.includes(`--${name}`);
 const opts = (name: string) => argv.flatMap((a, i) => (a === `--${name}` && argv[i + 1] ? [argv[i + 1]] : []));
 const opt = (name: string) => opts(name)[0];
+/** --page 後面沒給 id（變數是空的）就停下來，免得變成「全部頁面」又加上 --force 整批重產 */
+const pageIds = () => {
+  const ids = opts("page").flatMap((s) => s.split(",")).map((s) => s.replace(/-/g, "").trim()).filter(Boolean);
+  if (argv.includes("--page") && !ids.every((id) => /^[0-9a-f]{32}$/.test(id))) die("--page 要給 Notion 頁面 id（32 碼，可用逗號分隔）");
+  if (argv.includes("--page") && !ids.length) die("--page 後面沒有 id");
+  return new Set(ids);
+};
 
 function loadEnv() {
   for (const f of [".env.local", ".env"]) {
@@ -445,7 +452,7 @@ async function run(notion: Client, lessons: string[], speakerName: string) {
     console.log("\n收到 Ctrl-C：做完這個字就停（再按一次立刻結束）。下次執行會接著做。");
   });
 
-  const onlyPages = new Set(opts("page").flatMap((p) => p.split(",")).map((p) => p.replace(/-/g, "").trim()).filter(Boolean));
+  const onlyPages = pageIds();
   const pages = (await queryPages(notion, lessons)).filter((p) => !onlyPages.size || onlyPages.has(p.id.replace(/-/g, ""))).slice(0, limit);
   console.log(`${lessons.length ? lessons.join("、") : "全部日文單字"}：${pages.length} 個字`);
   const rows: Row[] = [];
@@ -557,7 +564,7 @@ async function runKanji(notion: Client, speakerName: string) {
   const settings = { rules: JA_AUDIO_RULES, speaker: [sp.name, sp.id], synth: SYNTH, table: FIXED_READINGS, sayAs: SAY_AS_JA };
   const gen = genHash({ ...settings, kanji: 1 });
   const dGen = genHash({ ...settings, detail: 1 });
-  const only = new Set(opts("page").flatMap((s) => s.split(",")).map((s) => s.replace(/-/g, "")));
+  const only = pageIds();
   console.log(`語者：${sp.name}，漢字例詞設定雜湊 ${gen}、詳解例句 ${dGen}${dry ? "，只比對不上傳" : ""}`);
   let stop = false;
   process.on("SIGINT", () => {
@@ -647,7 +654,7 @@ async function runN3(notion: Client, speakerName: string) {
   const settings = { rules: JA_AUDIO_RULES, speaker: [sp.name, sp.id], synth: SYNTH, table: FIXED_READINGS, sayAs: SAY_AS_JA };
   const dGen = genHash({ ...settings, detail: 1 }); // 跟漢字詳解例句同一套設定
   const onlyDb = opt("only");
-  const only = new Set(opts("page").flatMap((s) => s.split(",")).map((s) => s.replace(/-/g, "")));
+  const only = pageIds();
   console.log(`語者：${sp.name}，詳解例句設定雜湊 ${dGen}${dry ? "，只比對不上傳" : ""}`);
   let stop = false;
   process.on("SIGINT", () => {

@@ -497,7 +497,14 @@ export const hiraganaRetry = (plan: SentencePlan, still: Set<number>) => new Set
  * 多半是引擎把送り仮名吃進漢字的讀音：回傳可以再試著改送讀音的漢字段落。
  */
 export function rubyBeforeMisaligned(segs: Seg[], still: Set<number>, override: Set<number>): number[] {
-  return [...still].filter((i) => segs[i].kind === "kana" && segs[i - 1]?.kind === "ruby" && !override.has(i - 1)).map((i) => i - 1);
+  const out = new Set<number>();
+  for (const i of still) {
+    if (segs[i].kind !== "kana") continue;
+    if (segs[i - 1]?.kind === "ruby" && !override.has(i - 1)) out.add(i - 1);
+    // 後面的漢字唸錯、比對卻算在前面的假名上（には入（はい）れません 唸成 ニワ／イレマセン：入 的ハ 對到助詞的ワ，錯算給「は」）
+    if (segs[i + 1]?.kind === "ruby" && !override.has(i + 1)) out.add(i + 1);
+  }
+  return [...out];
 }
 
 /** 第一次比對：哪些標了讀音的詞要改送讀音 */
