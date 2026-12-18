@@ -2273,12 +2273,17 @@ const toN2 = (p: Page): N2Item => ({
 });
 
 const cachedN2All = unstable_cache(async () => (await queryAll(DS.n2Grammar, undefined, undefined, 1000)).map(toN2).sort(byN2Order), ["n2-grammar-all-v1"], {
-  revalidate: 3600,
+  revalidate: 600,
   tags: ["n2-grammar"],
 });
 
 /** 今天的 N2 文法：每天第一次算的結果固定到當天結束（學了以後才不會馬上跳到下一個） */
-const cachedTodayN2 = unstable_cache(async (_day: string): Promise<string | null> => firstUnlearnedN2(await cachedN2All())?.id ?? null, ["n2-grammar-today-v1"], {
+// 讀到空的（資料庫還沒補、或全部學完）丟錯誤，不要被記成「今天沒有」一整天
+const cachedTodayN2 = unstable_cache(async (_day: string): Promise<string> => {
+  const id = firstUnlearnedN2(await cachedN2All())?.id;
+  if (!id) throw new Error("no unlearned N2 grammar");
+  return id;
+}, ["n2-grammar-today-v2"], {
   revalidate: 2 * 86400,
 });
 
@@ -2295,8 +2300,8 @@ export async function getN2Grammar(): Promise<{ today: N2Item | null; items: N2I
     return { today: items[1], items };
   }
   const day = today();
-  const [items, todayId] = await Promise.all([cachedN2All(), cachedTodayN2(day)]);
-  return { today: items.find((i) => i.id === todayId) ?? null, items };
+  const [items, todayId] = await Promise.all([cachedN2All(), cachedTodayN2(day).catch(() => null)]);
+  return { today: items.find((i) => i.id === todayId) ?? firstUnlearnedN2(items) ?? null, items };
 }
 
 /** 熟悉度改了：寫回熟悉度和上次複習 */
