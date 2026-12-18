@@ -4,8 +4,9 @@ import { TaskList, type Task, type TaskRow } from "@/components/TaskList";
 import { EXAMS, NHK_EASY_URL } from "@/lib/config";
 import { noteReviewed } from "@/lib/noteReview";
 import { sourceQuery } from "@/lib/reviewSource";
-import { remindersOn, stageFor, termFor } from "@/lib/stages";
+import { md, needsDebtCheck, remindersOn, stageFor, termFor } from "@/lib/stages";
 import type { CalendarEvent } from "@/lib/calendar";
+import type { TodayData } from "@/lib/types";
 import Link from "next/link";
 import { getToday, today } from "@/lib/data";
 import { diffDays, formatJP } from "@/lib/dates";
@@ -133,9 +134,15 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       : {
           id: "review",
           title: stage.quiz === "debt" ? (reviewTotal ? "題庫錯題 20 題" : "題庫錯題：今天的做完了") : reviewTotal ? "今日到期複習" : "今日到期：全部完成",
-          sub: reviewTotal
-            ? [`題庫 ${t.review.quiz}`, t.review.n3 && `N3 單字 ${t.review.n3}`, t.review.grammar && `文型 ${t.review.grammar}`].filter(Boolean).join("・")
-            : undefined,
+          sub:
+            [
+              reviewTotal
+                ? [`題庫 ${t.review.quiz}`, t.review.n3 && `N3 單字 ${t.review.n3}`, t.review.grammar && `文型 ${t.review.grammar}`].filter(Boolean).join("・")
+                : "",
+              debtText(t.debt, stage, t.date),
+            ]
+              .filter(Boolean)
+              .join("\n") || undefined,
           tag: reviewTotal ? `${reviewTotal} 張` : undefined,
           href: "/review/due",
           autoDone: reviewTotal === 0,
@@ -363,4 +370,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
     </div>
   );
+}
+
+/** 寒假清債：積壓還有幾題、最快哪天清完、N3 單字哪天開始（答錯的題隔天會再到期，所以寫「最快」） */
+function debtText(debt: TodayData["debt"], stage: ReturnType<typeof stageFor>, day: string): string {
+  if (!debt) return "";
+  const n3 = needsDebtCheck(stage, day) ? `・N3 單字 ${debt.n3From === day ? "今天" : md(debt.n3From)} 開始` : "";
+  if (debt.left === 0) return `積壓清空了${n3}`;
+  return `積壓還有 ${debt.left} 題・最快 ${debt.clearOn === day ? "今天" : md(debt.clearOn)} 清完${n3}`;
 }

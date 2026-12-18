@@ -1,10 +1,11 @@
 "use client";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { Icon } from "@/components/Icon";
 import { Ruby } from "@/components/Ruby";
 import type { AudioBook, AudioRow, Track, TranscriptPart } from "@/lib/lessonAudio";
 import { isSeparator, phrases, trackLines, type Cue } from "@/lib/lessonTiming";
+import { DEFAULT_SHADOW, nextShadowStep, parseShadow, SHADOW_GAPS, SHADOW_REPS, shadowGapMs, type ShadowSettings } from "@/lib/shadowing";
 
 /** cues＝這軌每句的秒數（跟 trackLines 一一對應；沒對到時間的是 null） */
 type Row = AudioRow & { url: string | null; cues: (Cue | null)[] };
@@ -17,6 +18,7 @@ const hasRuby = (lines: Scene["lines"]) => lines.some((l) => /[一-龯々〆ヶ]
 /** 中文翻譯開關（記在這台裝置） */
 const ZhContext = createContext(false);
 const ZH_KEY = "lesson-audio-zh";
+const SHADOW_KEY = "lesson-audio-shadow";
 
 const Zh = ({ text }: { text?: string }) => {
   const show = useContext(ZhContext);
@@ -162,10 +164,53 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
   const [tab, setTab] = useState<Tab>("full");
   const [zh, setZh] = useState(false);
   useEffect(() => setZh(localStorage.getItem(ZH_KEY) === "1"), []);
+  const hasCues = tracks.some((t) => t.url && t.cues.some(Boolean));
   const hasZh = transcript.some((p) => p.scenes.some((s) => s.lines.some((l) => l.zh)));
   const toggleZh = () => {
     localStorage.setItem(ZH_KEY, zh ? "0" : "1");
     setZh(!zh);
+  };
+  // 跟讀：點一小段就從那段開始，播完停一下讓使用者跟著念、照設定重複，再自動接下一段
+  const [shadowOn, setShadowOn] = useState(false);
+  const [shadow, setShadow] = useState<ShadowSettings>(DEFAULT_SHADOW);
+  const [run, setRun] = useState<{ id: string; i: number; rep: number; waiting: boolean } | null>(null);
+  const runRef = useRef(run);
+  runRef.current = run;
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    const v = JSON.parse(localStorage.getItem(SHADOW_KEY) ?? "{}");
+    setShadowOn(v?.on === true);
+    setShadow(parseShadow(localStorage.getItem(SHADOW_KEY)));
+  }, []);
+  const saveShadow = (on: boolean, s: ShadowSettings) => {
+    localStorage.setItem(SHADOW_KEY, JSON.stringify({ on, ...s }));
+    setShadowOn(on);
+    setShadow(s);
+  };
+  const stopRun = () => {
+    clearTimeout(timer.current);
+    setRun(null);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const playSeg = (t: Row, i: number, rep: number) => {
+    const c = t.cues[i];
+    if (!c) return;
+    if (t.id !== current) setTime(c.start);
+    setCurrent(t.id);
+    setSeg((s) => ({ id: t.id, i, start: c.start, end: c.end, n: (s?.n ?? 0) + 1 }));
+    setRun(shadowOn ? { id: t.id, i, rep, waiting: false } : null);
+  };
+  const onSegmentEnd = () => {
+    const r = runRef.current;
+    if (!r) return;
+    const t = tracks.find((x) => x.id === r.id);
+    const cue = t?.cues[r.i];
+    if (!t || !cue) return stopRun();
+    const next = nextShadowStep(t.cues, r.i, r.rep, shadow);
+    if (!next) return stopRun();
+    setRun({ ...r, waiting: true });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => playSeg(t, next.i, next.rep), shadowGapMs(cue, shadow));
   };
   const playing = tracks.find((t) => t.id === current);
   const row = (t: Row) => (
@@ -175,6 +220,7 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
       active={t.id === current}
       onPick={() => {
         if (t.id !== current) setSeg(null);
+        stopRun();
         setCurrent(t.id);
       }}
     />
@@ -189,11 +235,8 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
       cues: t.cues,
       active,
       onPlay: (i) => {
-        const c = t.cues[i];
-        if (!c) return;
-        if (t.id !== current) setTime(c.start);
-        setCurrent(t.id);
-        setSeg((s) => ({ id: t.id, i, start: c.start, end: c.end, n: (s?.n ?? 0) + 1 }));
+        clearTimeout(timer.current);
+        playSeg(t, i, 1);
       },
     };
   };
@@ -210,8 +253,22 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
   return (
     <ZhContext.Provider value={zh}>
       <div className={`space-y-3 ${playing?.url ? "mb-40" : "mb-6"}`}>
-        {hasZh && (
-          <div className="flex justify-end">
+        {(hasZh || hasCues) && (
+          <div className="flex justify-end gap-1.5">
+            {hasCues && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (shadowOn) stopRun();
+                  saveShadow(!shadowOn, shadow);
+                }}
+                aria-pressed={shadowOn}
+                className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${shadowOn ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2"}`}
+              >
+                跟讀 {shadowOn ? "開" : "關"}
+              </button>
+            )}
+            {hasZh && (
             <button
               type="button"
               onClick={toggleZh}
@@ -220,6 +277,14 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
             >
               中文翻譯 {zh ? "開" : "關"}
             </button>
+            )}
+          </div>
+        )}
+        {shadowOn && (
+          <div className="card space-y-2 px-4 py-3 text-[13px]">
+            <p className="text-xs text-muted">點課文的一小段，從那段開始：播完停一下讓你跟著念，再接下一段。按播放列的播放鍵就停。</p>
+            <Choice label="每段" options={SHADOW_REPS.map((r) => ({ v: r, text: r === 0 ? "一直重複" : `${r} 次` }))} value={shadow.reps} onPick={(reps) => saveShadow(true, { ...shadow, reps })} />
+            <Choice label="停頓" options={SHADOW_GAPS.map((g) => ({ v: g, text: g === 0 ? "不停" : `${g} 倍長` }))} value={shadow.gap} onPick={(gap) => saveShadow(true, { ...shadow, gap })} />
           </div>
         )}
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="tablist" aria-label="段落">
@@ -303,6 +368,12 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
       {playing?.url && (
         <div className="fixed inset-x-0 bottom-[calc(49px+env(safe-area-inset-bottom))] z-20 border-t border-line bg-card px-4 pt-2 pb-1">
           <div className="mx-auto max-w-xl md:max-w-[760px]">
+            {run && run.id === playing.id && (
+              <div className="text-center text-xs font-semibold text-accent" aria-live="polite">
+                跟讀・{run.waiting ? "換你念" : "聽"}
+                {shadow.reps !== 1 && `・第 ${run.rep}${shadow.reps ? `／${shadow.reps}` : ""} 次`}
+              </div>
+            )}
             <AudioPlayer
               key={playing.url}
               src={playing.url}
@@ -310,9 +381,12 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
               autoPlay={seg?.id !== playing.id}
               segment={seg?.id === playing.id ? seg : null}
               onTime={setTime}
+              onSegmentEnd={onSegmentEnd}
+              onManual={stopRun}
               label={playing.label}
               title={`${playing.st ? `ST${playing.st}　` : ""}${playing.label.replace("（全文）", "")}`}
               onClose={() => {
+                stopRun();
                 setCurrent(null);
                 setSeg(null);
               }}
@@ -321,5 +395,27 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
         </div>
       )}
     </ZhContext.Provider>
+  );
+}
+
+/** 一排選項按鈕（跟讀設定用） */
+function Choice<T extends number>({ label, options, value, onPick }: { label: string; options: { v: T; text: string }[]; value: number; onPick: (v: T) => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-10 shrink-0 font-semibold text-ink-2">{label}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((o) => (
+          <button
+            key={o.v}
+            type="button"
+            aria-pressed={o.v === value}
+            onClick={() => onPick(o.v)}
+            className={`h-9 min-w-14 rounded-full border px-3 font-semibold tabular-nums ${o.v === value ? "border-accent-soft bg-accent-soft text-accent" : "border-line bg-card text-ink-2"}`}
+          >
+            {o.text}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

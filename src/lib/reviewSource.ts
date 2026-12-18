@@ -57,6 +57,8 @@ export function parseSource(q: URLSearchParams): ReviewSource {
       const group = q.get("g")?.slice(0, 40);
       return { src: "vocab", lang: q.get("lang") === "en" ? "en" : "ja", level: null, lessons: [], count, fav: true, qmode: qmode === "listen" ? "choice" : qmode, ...(group ? { group } : {}) };
     }
+    // confuse＝常搞混的單字（作答紀錄裡選錯、寫錯的日文單字）
+    if (q.get("confuse") === "1") return { src: "vocab", lang: "ja", level: null, lessons: [], count, confuse: true, qmode: qmode === "listen" ? "choice" : qmode };
     if (q.get("lang") === "en") {
       const cefr = CEFRS.find((c) => c === q.get("cefr"));
       const topic = [...EN_TOPICS, EN_OTHER].find((t) => t === q.get("topic"));
@@ -100,6 +102,7 @@ export function sourceQuery(s: ReviewSource): string {
     if (s.topic) q.set("topic", s.topic);
     if (s.qmode) q.set("qmode", s.qmode);
     if (s.fav) q.set("fav", "1");
+    if (s.confuse) q.set("confuse", "1");
     if (s.group) q.set("g", s.group);
   }
   if (s.src === "verb") {
@@ -126,6 +129,7 @@ export function sourceLabel(s: ReviewSource): string {
   if (s.src === "n3fav") return `收藏・N3 單字${s.group ? `・${s.group}` : ""}`;
   if (s.src === "kanji" && s.fav) return `收藏・漢字${s.chapters.length ? `・${s.chapters.join("、")}` : ""}`;
   if (s.src === "vocab" && s.fav) return `收藏・${s.lang === "en" ? "英文" : "日文"}單字${s.group ? `・${s.group}` : ""}${s.qmode === "fill" ? "（填空）" : "（選擇）"}`;
+  if (s.src === "vocab" && s.confuse) return `常搞混的單字${s.qmode === "fill" ? "（填空）" : "（選擇）"}`;
   if (s.src === "kanji") return `漢字・${s.chapters.length ? s.chapters.join("、") : "全部"}`;
   if (s.src === "verb") return `動詞の形・${s.forms.map((f) => FORM_LABEL[f as keyof typeof FORM_LABEL] ?? f).join("・")}`;
   const lessons = s.lessons.length ? `L${s.lessons.join("・")}` : "全部課";

@@ -27,7 +27,8 @@ import { tedDoneChange } from "./tedLog";
 import { dayStats, monthEnd, shiftMonth, streak, type DayStat } from "./history";
 import { autoKind, quarterMonths, quarterOf, type AutoKind, type Quarter } from "./goals";
 import { EVIU_STATUSES, eviuProgress, type EviuUnit } from "./eviu";
-import { grammarOn, n3WordsOn, needsDebtCheck, reviewParts, stageFor } from "./stages";
+import { groupConfusions, type ConfusionRow, type ConfusionWord } from "./confusion";
+import { debtForecast, grammarOn, n3WordsOn, needsDebtCheck, reviewParts, stageFor } from "./stages";
 import { pickPreviewPage, summarizePreview, type ChildPage, type SimpleBlock } from "./preview";
 import { blankExample } from "./listen";
 import { FAV_PROPERTY, type FavTab } from "./favorites";
@@ -84,6 +85,12 @@ const notTestedToday = (day: string) => (pages: Page[]) => pages.filter((p) => d
 async function quizWeakDue(day: string, limit: number): Promise<Page[]> {
   if (limit <= 0) return [];
   return notTestedToday(day)(await queryAll(DS.quiz, { and: [QUIZ_DUE(day), QUIZ_WEAK] }, QUIZ_SORTS, limit));
+}
+
+/** 寒假清債的積壓有幾題（今天還沒做的到期 ❌／未作答；只讀兩欄） */
+async function quizDebtCount(day: string): Promise<number> {
+  const pages = await queryAll(DS.quiz, { and: [QUIZ_DUE(day), QUIZ_WEAK] }, undefined, 5000, ["上次測驗"]);
+  return notTestedToday(day)(pages).length;
 }
 
 async function quizLeftToday(day: string): Promise<number> {
@@ -505,6 +512,12 @@ function choiceOnly(items: VocabItem[]): VocabItem[] {
 }
 
 async function vocabQuiz(s: Extract<ReviewSource, { src: "vocab" }>): Promise<VocabItem[]> {
+  // 常搞混的單字：錯最多次的那幾個（選擇題做不出選項的字拿掉）
+  if (s.confuse) {
+    const ids = (await getConfusions()).words.slice(0, s.count).map((w) => w.id);
+    const items = (await mapLimit(ids, 3, (id) => getPage(id).catch(() => null))).filter((p): p is Page => !!p).map(toVocab);
+    return s.qmode === "choice" ? choiceOnly(items) : shuffle(items);
+  }
   const and: object[] = [{ property: "語言", select: { equals: s.lang === "en" ? "🇬🇧 英文" : "🇯🇵 日文" } }];
   // 收藏的字：精通的也出（自己標的就是想再練）
   if (s.fav) {
@@ -1048,7 +1061,8 @@ export async function getToday(day = today()): Promise<TodayData> {
   };
   const weekend = isWeekend(day);
 
-  const [calendar, preview, homework, review, batch, grammarAll, notes, ted, books, pendingNotes, n3On, grammarNames] = await Promise.all([
+  const stage = stageFor(day);
+  const [calendar, preview, homework, review, batch, grammarAll, notes, ted, books, pendingNotes, n3On, grammarNames, debt] = await Promise.all([
     safe("行事曆", () => calendarEvents(day), null),
     weekend ? null : safe("每日預習", () => findPreviewPage(day), null),
     safe(
@@ -1085,6 +1099,16 @@ export async function getToday(day = today()): Promise<TodayData> {
     safe("N3 單字", () => n3WordsActive(day), false),
     // 過去的日子：今天的文型只記當天，回看不到
     past ? ([] as string[]) : safe("N3 文法", () => todaysGrammarNames(day), [] as string[]),
+    past || stage.quiz !== "debt"
+      ? null
+      : safe(
+          "題庫積壓",
+          async () => {
+            const [left, todayLeft] = await Promise.all([quizDebtCount(day), quizLeftToday(day)]);
+            return debtForecast(day, left, todayLeft, stage);
+          },
+          null,
+        ),
   ]);
   const tedPage = ted.find((p) => !text(p, "Talk").includes("模板"));
   const note = notes[0];
@@ -1129,6 +1153,7 @@ export async function getToday(day = today()): Promise<TodayData> {
       grammar: review.filter((i) => i.kind === "grammar").length,
     },
     pendingNotes: pendingNotes.length ? { count: pendingNotes.length, oldest: pendingNotes[0].title } : null,
+    debt,
     ted: tedPage ? { title: text(tedPage, "Talk"), url: `/ted/${tedPage.id}`, progress: select(tedPage, "進度") } : null,
     books: books.map((p) => ({ title: text(p, "Name"), url: p.url, type: select(p, "Type") })),
     // 待辦已移到 tasksData.ts；欄位留給型別／假資料
@@ -2185,4 +2210,38 @@ export async function getFavorites(tab: FavTab): Promise<(VocabItem | KanjiItem 
   if (tab === "n3") return (await queryAll(DS.n3Words, FAV_FILTER as never, [{ property: "編號 / 번호", direction: "ascending" }] as never, 2000)).map((p) => toN3(p, "due"));
   const lang = { property: "語言", select: { equals: tab === "en" ? "🇬🇧 英文" : "🇯🇵 日文" } };
   return (await queryAll(DS.vocab, { and: [lang, FAV_FILTER] } as never, byCreated, 2000)).map(toVocab);
+}
+
+// ── 常搞混的單字 ────────────────────────────────────
+
+/** 最近 CONFUSION_DAYS 天作答紀錄裡，自動比對判錯的日文單字題（選擇題選錯的選項、聽寫寫錯的答案） */
+const CONFUSION_DAYS = 90;
+export async function getConfusions(): Promise<{ words: ConfusionWord[]; from: string }> {
+  const day = today();
+  const from = addDays(day, -CONFUSION_DAYS);
+  if (useMock()) return { words: [], from };
+  const pages = await queryAll(
+    DS.attempts,
+    {
+      and: [
+        { property: "日期", date: { on_or_after: from } },
+        { property: "類型", select: { equals: KIND_LABEL.vocab } },
+        { property: "語言", select: { equals: "🇯🇵 日文" } },
+        { property: "結果", select: { equals: "❌ 錯" } },
+        { property: "批改方式", select: { equals: "自動比對" } },
+      ],
+    },
+    [{ property: "日期", direction: "descending" }],
+    3000,
+    ["日期", "題目", "我的答案", "正確答案", "來源頁面", "AI 評語"],
+  );
+  const rows: ConfusionRow[] = pages.map((p) => ({
+    day: date(p, "日期") ?? day,
+    word: text(p, "題目"),
+    answer: text(p, "我的答案"),
+    reference: text(p, "正確答案"),
+    url: text(p, "來源頁面") || p.url,
+    listen: text(p, "AI 評語").startsWith("聽寫"),
+  }));
+  return { words: groupConfusions(rows), from };
 }

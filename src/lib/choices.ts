@@ -78,6 +78,27 @@ function vowelEdits(s: string): string[] {
   });
 }
 
+export type ConfusionKind = "清濁音" | "長音" | "促音" | "大小字" | "母音" | "讀音" | "意思";
+const EDIT_LABEL: Record<Edit, ConfusionKind> = { size: "大小字", voice: "清濁音", long: "長音", geminate: "促音" };
+
+/**
+ * 選錯／寫錯的讀音錯在哪（跟出干擾選項同一套規則）：改一個地方就對得上的照那一種分；
+ * 同一行換一段＝母音；其他（改了好幾處、完全不同）＝讀音；選的不是假名＝意思。
+ */
+export function confusionKind(correct: string, wrong: string): ConfusionKind {
+  const kana = (x: string) => /^[ぁ-ゖァ-ヺー]+$/.test(x);
+  if (!kana(wrong) || !kana(correct)) return "意思";
+  const hira = (x: string) => [...x].map(toHira).join("");
+  const w = hira(wrong);
+  const hit = oneEdit(hira(correct)).find((e) => e.text === w);
+  if (hit) return EDIT_LABEL[hit.kind];
+  // 好幾個地方都是清濁音（しぜん→じせん）：拿掉濁點、半濁點後一樣
+  const plain = (x: string) => x.normalize("NFD").replace(/[\u3099\u309a]/g, "");
+  if (plain(hira(correct)) === plain(w)) return "清濁音";
+  if (vowelEdits(hira(correct)).includes(w)) return "母音";
+  return "讀音";
+}
+
 /** 三個看起來很像、但不對的讀音：先放大小字（しゃ→しや），再輪流拿清濁音、長音、促音 */
 export function nearReadings(reading: string, seedText = reading, alsoRight: string[] = []): string[] {
   const rand = seeded(seedText);

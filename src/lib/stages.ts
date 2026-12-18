@@ -1,4 +1,5 @@
-import { EXAMS, REMINDERS, STAGES, TERMS, type Stage, type Term } from "./config";
+import { EXAMS, QUIZ_DAILY_LIMIT, REMINDERS, STAGES, TERMS, type Stage, type Term } from "./config";
+import { addDays } from "./dates";
 
 /**
  * 某一天屬於哪個階段：第一個 end ≥ day 的階段。
@@ -41,7 +42,20 @@ export function n3WordsStart(day: string, stages: Stage[] = STAGES): string {
   return "單字量之後再定";
 }
 
-const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+/**
+ * 寒假清債預估：積壓還有 left 題（到期的 ❌／未作答），今天還能做 todayLeft 題，之後每天 perDay 題。
+ * 回傳預計清完的那天，和 N3 單字預計開始的那天（清完隔天，或 stage.n3Words.from，先到的那天）。
+ * 答錯的題隔天會再到期，所以這是「最快」的估計。
+ */
+export function debtForecast(day: string, left: number, todayLeft: number, stage: Stage, perDay = QUIZ_DAILY_LIMIT) {
+  const from = typeof stage.n3Words === "object" ? stage.n3Words.from : null;
+  if (left <= 0) return { left: 0, clearOn: day, n3From: day };
+  const clearOn = left <= todayLeft ? day : addDays(day, Math.ceil((left - todayLeft) / perDay));
+  const afterClear = addDays(clearOn, 1);
+  return { left, clearOn, n3From: from && from < afterClear ? from : afterClear };
+}
+
+export const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
 /** 這一天要顯示的提醒 */
 export const remindersOn = (day: string, list = REMINDERS) => list.filter((r) => r.from <= day && day <= r.to);

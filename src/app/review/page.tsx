@@ -47,6 +47,9 @@ export default async function ReviewHub() {
         badge={mistakes === null ? "?" : mistakes.length}
         disabled={mistakes?.length === 0}
       />
+      <div className="mt-2.5">
+        <EntryCard href="/mistakes/confusions" icon="target" title="常搞混的單字" detail="選錯、聽寫寫錯的讀音：清濁音、長音、促音…" />
+      </div>
     </>
   );
 }

@@ -34,6 +34,8 @@ export function AudioPlayer({
   onClose,
   segment,
   onTime,
+  onSegmentEnd,
+  onManual,
 }: {
   src: string;
   compact?: boolean;
@@ -46,7 +48,14 @@ export function AudioPlayer({
   segment?: { start: number; end: number; n: number } | null;
   /** 播放時間（逐句播放標出播到哪句） */
   onTime?: (t: number) => void;
+  /** 逐句播放播到句尾停下時（跟讀模式接著排下一次） */
+  onSegmentEnd?: () => void;
+  /** 使用者自己按了播放／暫停、快轉、拖進度（跟讀模式就停下來） */
+  onManual?: () => void;
 }) {
+  // rAF 迴圈的閉包是舊的：callback 放 ref，永遠叫到最新的
+  const cb = useRef({ onSegmentEnd, onManual });
+  cb.current = { onSegmentEnd, onManual };
   const ref = useRef<HTMLAudioElement>(null);
   const [rate, setRate] = useState<number>(1);
   const [playing, setPlaying] = useState(false);
@@ -107,6 +116,7 @@ export function AudioPlayer({
     segEnd.current = null;
     wantPlay.current = false;
     a.pause();
+    cb.current.onSegmentEnd?.();
   };
   // 背景分頁的 requestAnimationFrame 會降頻，timeupdate 也檢查一次
   useEffect(() => {
@@ -127,6 +137,7 @@ export function AudioPlayer({
     const a = ref.current;
     if (!a) return;
     segEnd.current = null;
+    cb.current.onManual?.();
     if (a.paused) play(a);
     else {
       wantPlay.current = false;
@@ -137,6 +148,7 @@ export function AudioPlayer({
     const a = ref.current;
     if (!a) return;
     segEnd.current = null;
+    cb.current.onManual?.();
     const t = Math.max(0, Math.min(Number.isFinite(a.duration) ? a.duration : Infinity, a.currentTime + d));
     a.currentTime = t;
     setTime(t);
@@ -206,6 +218,7 @@ export function AudioPlayer({
         const t = Number(e.target.value);
         setTime(t);
         segEnd.current = null;
+        cb.current.onManual?.();
         if (ref.current) ref.current.currentTime = t;
       }}
       className="h-4 min-w-0 flex-1 accent-[var(--accent)]"

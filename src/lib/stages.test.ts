@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STAGES } from "./config";
-import { grammarOn, hasUpcomingExam, remindersOn, termFor, n3WordsOn, n3WordsStart, needsDebtCheck, reviewParts, stageFor } from "./stages";
+import { debtForecast, grammarOn, hasUpcomingExam, remindersOn, termFor, n3WordsOn, n3WordsStart, needsDebtCheck, reviewParts, stageFor } from "./stages";
 
 describe("stages", () => {
   it("are contiguous and in order", () => {
@@ -42,6 +42,16 @@ describe("stages", () => {
     expect(n3WordsStart("2026-11-20")).toBe("寒假清債題庫積壓清空或 1/1 開始，先到的那天");
     expect(n3WordsStart("2026-12-20")).toBe("題庫積壓清空或 1/1 開始，先到的那天");
     expect(n3WordsStart("2027-05-01")).toBe("單字量之後再定");
+  });
+  it("forecasts when the quiz backlog clears and N3 words start", () => {
+    const s2 = stageFor("2026-12-19");
+    expect(debtForecast("2026-12-19", 0, 20, s2)).toEqual({ left: 0, clearOn: "2026-12-19", n3From: "2026-12-19" });
+    expect(debtForecast("2026-12-19", 15, 20, s2)).toEqual({ left: 15, clearOn: "2026-12-19", n3From: "2026-12-20" });
+    expect(debtForecast("2026-12-19", 30, 20, s2).clearOn).toBe("2026-12-20");
+    expect(debtForecast("2026-12-19", 20, 0, s2).clearOn).toBe("2026-12-20"); // 今天的 20 題做完了，明天開始
+    expect(debtForecast("2026-12-19", 61, 20, s2).clearOn).toBe("2026-12-22");
+    // 清不完的話 1/1 照樣開始
+    expect(debtForecast("2026-12-19", 500, 20, s2)).toMatchObject({ clearOn: "2027-01-12", n3From: "2027-01-01" });
   });
   it("new grammar only from 2027-01-07", () => {
     expect(grammarOn(stageFor("2026-12-01"), "2026-12-01")).toBe(false);
