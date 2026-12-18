@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, parseMockOptions, scoreArea, scoreMock, type MockQuestion } from "./mockExam";
+import { clock, parseMockOptions, scoreArea, scoreMock, type MockQuestion, mockWrongIds, pageIdFromUrl } from "./mockExam";
 
 const q = (id: string, section: string, part: string, answer: number | null): MockQuestion => ({
   id, no: id, section, part, order: 0, prompt: "", options: [], answer, passage: "", group: "", audio: null, explanation: "",
@@ -33,5 +33,23 @@ describe("mock exam", () => {
   it("formats the clock", () => {
     expect(clock(725)).toBe("12:05");
     expect(clock(-3)).toBe("0:00");
+  });
+});
+
+describe("模擬卷錯題", () => {
+  it("來源頁面網址轉成頁面 id", () => {
+    expect(pageIdFromUrl("https://www.notion.so/43a097c57668813eab83db42780cf28a")).toBe("43a097c5-7668-813e-ab83-db42780cf28a");
+    expect(pageIdFromUrl("https://app.notion.com/p/Title-43A097C57668813EAB83DB42780CF28A?pvs=4")).toBe("43a097c5-7668-813e-ab83-db42780cf28a");
+    expect(pageIdFromUrl("沒有網址")).toBeNull();
+  });
+  it("只看每題最後一次作答", () => {
+    const rows = [
+      { id: "a", day: "2026-12-20", created: "2026-12-20T10:00:00Z", ok: false },
+      { id: "a", day: "2026-12-21", created: "2026-12-21T09:00:00Z", ok: true },
+      { id: "b", day: "2026-12-21", created: "2026-12-21T09:00:00Z", ok: true },
+      { id: "b", day: "2026-12-21", created: "2026-12-21T09:05:00Z", ok: false },
+      { id: "c", day: "2026-12-20", created: "2026-12-20T10:00:00Z", ok: false },
+    ];
+    expect(mockWrongIds(rows).sort()).toEqual(["b", "c"]);
   });
 });

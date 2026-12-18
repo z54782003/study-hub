@@ -1,24 +1,13 @@
 "use client";
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ExplanationText } from "@/components/Ruby";
+import { Marked } from "@/components/Marked";
 import { clock, MOCK_SECTIONS, N3_PASS_TOTAL, N3_SECTION_MIN, scoreMock, type MockQuestion } from "@/lib/mockExam";
 
 /** 進行中的狀態存在這台裝置：重新整理、切出去再回來都接著做，時間照樣在跑 */
 type State = { step: number; ends: number | null; picks: Record<string, number>; submitted: boolean; log?: string };
 const START: State = { step: -1, ends: null, picks: {}, submitted: false };
-
-/** 題目裡【】標的是要考的詞：畫底線 */
-function Marked({ text }: { text: string }) {
-  return text.split(/(【[^】]*】)/).map((s, i) =>
-    s.startsWith("【") ? (
-      <u key={i} className="decoration-2 underline-offset-4">
-        {s.slice(1, -1)}
-      </u>
-    ) : (
-      <Fragment key={i}>{s}</Fragment>
-    ),
-  );
-}
 
 export function MockExam({ paper, questions }: { paper: string; questions: MockQuestion[] }) {
   const key = `mock-exam-${paper}`;
@@ -125,7 +114,12 @@ export function MockExam({ paper, questions }: { paper: string; questions: MockQ
           </p>
           {st.log && <p className="mt-1 text-xs text-muted">{st.log}</p>}
         </section>
-        <h2 className="text-sm font-semibold text-muted">錯的題（{wrong.length}）</h2>
+        <h2 className="flex items-baseline justify-between text-sm font-semibold text-muted">
+          錯的題（{wrong.length}）
+          <Link href="/mistakes/mock" className="font-normal text-accent">
+            之後在錯題區重做 ›
+          </Link>
+        </h2>
         <ul className="space-y-2.5">
           {wrong.map((q) => (
             <li key={q.id} className="card px-4 py-3 text-sm">
@@ -141,7 +135,11 @@ export function MockExam({ paper, questions }: { paper: string; questions: MockQ
               <p className="text-ok" lang="ja">
                 ✓ {q.answer} {q.options[(q.answer ?? 1) - 1] ?? ""}
               </p>
-              {q.explanation && <p className="mt-1 text-xs whitespace-pre-wrap text-muted">{q.explanation}</p>}
+              {q.explanation && (
+                <p className="mt-1 text-xs leading-[2.2] whitespace-pre-wrap text-muted">
+                  <ExplanationText text={q.explanation} />
+                </p>
+              )}
             </li>
           ))}
         </ul>

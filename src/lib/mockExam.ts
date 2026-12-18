@@ -70,3 +70,21 @@ export function scoreMock(questions: MockQuestion[], picks: Record<string, numbe
 
 /** 剩幾秒 → 「12:05」 */
 export const clock = (sec: number) => `${Math.floor(Math.max(sec, 0) / 60)}:${String(Math.floor(Math.max(sec, 0) % 60)).padStart(2, "0")}`;
+
+/** 作答紀錄「來源頁面」的網址 → 題目頁 id（帶 - 的 36 字） */
+export function pageIdFromUrl(url: string): string | null {
+  const hex = url.match(/([0-9a-f]{32})(?:[?#].*)?$/i)?.[1] ?? url.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i)?.[1]?.replace(/-/g, "");
+  if (!hex) return null;
+  const h = hex.toLowerCase();
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** 模擬卷錯題：每題看最後一次作答（日期，再看建立時間），最後一次答錯的才算；答對一次就移出 */
+export function mockWrongIds(rows: { id: string; day: string; created: string; ok: boolean }[]): string[] {
+  const last = new Map<string, { day: string; created: string; ok: boolean }>();
+  for (const r of rows) {
+    const cur = last.get(r.id);
+    if (!cur || r.day > cur.day || (r.day === cur.day && r.created > cur.created)) last.set(r.id, r);
+  }
+  return [...last].filter(([, r]) => !r.ok).map(([id]) => id);
+}

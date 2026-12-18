@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { Dictation } from "./Dictation";
 import { Icon } from "@/components/Icon";
 import { Ruby } from "@/components/Ruby";
 import type { AudioBook, AudioRow, Track, TranscriptPart } from "@/lib/lessonAudio";
@@ -170,6 +171,8 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
     localStorage.setItem(ZH_KEY, zh ? "0" : "1");
     setZh(!zh);
   };
+  // 課文聽寫：開了就在分頁下面出聽寫卡，一句一句播
+  const [dict, setDict] = useState(false);
   // 跟讀：點一小段就從那段開始，播完停一下讓使用者跟著念、照設定重複，再自動接下一段
   const [shadowOn, setShadowOn] = useState(false);
   const [shadow, setShadow] = useState<ShadowSettings>(DEFAULT_SHADOW);
@@ -199,6 +202,13 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
     setCurrent(t.id);
     setSeg((s) => ({ id: t.id, i, start: c.start, end: c.end, n: (s?.n ?? 0) + 1 }));
     setRun(shadowOn ? { id: t.id, i, rep, waiting: false } : null);
+  };
+  /** 聽寫：播一整句（第一小段的開頭到最後一小段的結尾） */
+  const playRange = (t: Row, item: { first: number; start: number; end: number }) => {
+    stopRun();
+    if (t.id !== current) setTime(item.start);
+    setCurrent(t.id);
+    setSeg((s) => ({ id: t.id, i: item.first, start: item.start, end: item.end, n: (s?.n ?? 0) + 1 }));
   };
   const onSegmentEnd = () => {
     const r = runRef.current;
@@ -258,6 +268,16 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
             {hasCues && (
               <button
                 type="button"
+                onClick={() => setDict(!dict)}
+                aria-pressed={dict}
+                className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${dict ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2"}`}
+              >
+                聽寫 {dict ? "開" : "關"}
+              </button>
+            )}
+            {hasCues && (
+              <button
+                type="button"
                 onClick={() => {
                   if (shadowOn) stopRun();
                   saveShadow(!shadowOn, shadow);
@@ -303,7 +323,9 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
           ))}
         </div>
 
-        {tab === "full" && full.length > 0 && (
+        {dict && <Dictation key={tab} tracks={tracks.filter((t) => inTab(t, tab))} transcript={transcript} onPlay={playRange} />}
+
+        {!dict && tab === "full" && full.length > 0 && (
           <div className="card overflow-hidden">
             {full.map(row)}
             {listen ? (
@@ -319,7 +341,7 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
 
         {Array.from({ length: Math.max(st.length, ...tracks.map((t) => t.st ?? 0)) }, (_, i) => i + 1).map((n) => {
           const list = tracks.filter((t) => t.st === n && inTab(t, tab));
-          if (!list.length) return null;
+          if (dict || !list.length) return null;
           return (
             <section key={n} className="card overflow-hidden">
               <h3 className="px-4 pt-3 pb-1 text-[13px] font-bold text-ink-2" lang="ja">
@@ -345,7 +367,7 @@ export function LessonAudioView({ tracks, transcript, st, book }: { tracks: Row[
           );
         })}
 
-        {tab === "read" && (read.length > 0 || storyRow) && (
+        {!dict && tab === "read" && (read.length > 0 || storyRow) && (
           <div className="card overflow-hidden">
             {read.map(row)}
             {readScript.length > 0 && (

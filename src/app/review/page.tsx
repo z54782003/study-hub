@@ -51,6 +51,9 @@ export default async function ReviewHub() {
         disabled={mistakes?.length === 0}
       />
       <div className="mt-2.5">
+        <EntryCard href="/mistakes/mock" icon="target" title="模擬試験錯題" detail="模擬卷答錯的題，不計時重做・答對一次就移出" />
+      </div>
+      <div className="mt-2.5">
         <EntryCard href="/mistakes/confusions" icon="target" title="常搞混的單字" detail="選錯、聽寫寫錯的讀音：清濁音、長音、促音…" />
       </div>
     </>

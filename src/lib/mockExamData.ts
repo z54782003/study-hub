@@ -2,8 +2,8 @@ import "server-only";
 // N3 模擬試験：讀 Notion 的題目、交卷寫作答紀錄
 import { DS } from "./config";
 import { today } from "./data";
-import { parseMockOptions, type MockQuestion } from "./mockExam";
-import { files, getPage, hasNotion, mapLimit, notion, numOrNull, queryAll, select, text, w, type Page } from "./notion";
+import { mockWrongIds, pageIdFromUrl, parseMockOptions, type MockQuestion } from "./mockExam";
+import { date, files, getPage, hasNotion, mapLimit, notion, numOrNull, queryAll, select, text, w, type Page } from "./notion";
 
 const useMock = () => !hasNotion() && process.env.MOCK === "1";
 
@@ -59,27 +59,72 @@ export async function mockAudioUrl(id: string): Promise<string | null> {
 
 const rich = (s: string) => ({ rich_text: s ? [{ text: { content: s.slice(0, 1900) } }] : [] });
 
+const opt = (q: MockQuestion, n: number | undefined) => (n ? `${n} ${q.options[n - 1] ?? ""}`.trim() : "（沒作答）");
+
+/** 一題寫一筆作答紀錄（類型＝模擬試験） */
+function writeAttempt(paper: string, q: MockQuestion, pick: number | undefined, day: string) {
+  return notion().pages.create({
+    parent: { type: "data_source_id", data_source_id: DS.attempts },
+    properties: {
+      題目: w.title(`${paper} ${q.section} ${q.no}`.slice(0, 200)),
+      日期: w.date(day),
+      類型: w.select("模擬試験"),
+      語言: w.select("🇯🇵 日文"),
+      結果: w.select(pick === q.answer ? "✅ 對" : "❌ 錯"),
+      批改方式: w.select("自動比對"),
+      我的答案: rich(opt(q, pick)),
+      正確答案: rich(opt(q, q.answer ?? undefined)),
+      來源頁面: { url: `https://www.notion.so/${q.id.replace(/-/g, "")}` },
+    } as never,
+  });
+}
+
 /** 交卷：每題在作答紀錄寫一筆（類型＝模擬試験，沒作答的也寫，算錯） */
 export async function submitMock(paper: string, picks: Record<string, number>): Promise<number> {
   if (useMock()) return 0;
   const questions = (await getMockPaper(paper)).filter((q) => q.answer != null);
   const day = today();
-  const opt = (q: MockQuestion, n: number | undefined) => (n ? `${n} ${q.options[n - 1] ?? ""}`.trim() : "（沒作答）");
-  await mapLimit(questions, 3, (q) =>
-    notion().pages.create({
-      parent: { type: "data_source_id", data_source_id: DS.attempts },
-      properties: {
-        題目: w.title(`${paper} ${q.section} ${q.no}`.slice(0, 200)),
-        日期: w.date(day),
-        類型: w.select("模擬試験"),
-        語言: w.select("🇯🇵 日文"),
-        結果: w.select(picks[q.id] === q.answer ? "✅ 對" : "❌ 錯"),
-        批改方式: w.select("自動比對"),
-        我的答案: rich(opt(q, picks[q.id])),
-        正確答案: rich(opt(q, q.answer ?? undefined)),
-        來源頁面: { url: `https://www.notion.so/${q.id.replace(/-/g, "")}` },
-      } as never,
-    }),
-  );
+  await mapLimit(questions, 3, (q) => writeAttempt(paper, q, picks[q.id], day));
   return questions.length;
+}
+
+export type MockMistake = MockQuestion & { paper: string };
+
+/**
+ * 模擬卷錯題：作答紀錄裡類型＝模擬試験、每題最後一次是錯的。
+ * 文章和音檔放在同一組（同卷同組）的第一題，錯題本身沒有的就從那裡帶過來。
+ */
+export async function getMockMistakes(): Promise<MockMistake[]> {
+  if (useMock()) return MOCK_PAPER.filter((q) => q.id !== "m1").map((q) => ({ ...q, paper: "第1回" }));
+  const [attempts, pages] = await Promise.all([
+    queryAll(DS.attempts, { property: "類型", select: { equals: "模擬試験" } }, [{ property: "日期", direction: "descending" }], 5000, ["日期", "結果", "來源頁面"]),
+    queryAll(DS.mockExam, undefined, [{ property: "順序", direction: "ascending" }], 3000),
+  ]);
+  const rows = attempts.flatMap((p) => {
+    const id = pageIdFromUrl(text(p, "來源頁面"));
+    return id ? [{ id, day: date(p, "日期") ?? "", created: p.created_time, ok: select(p, "結果") === "✅ 對" }] : [];
+  });
+  const wrong = new Set(mockWrongIds(rows));
+  const all = pages.map((p) => ({ ...toQuestion(p), paper: select(p, "卷") ?? "" }));
+  const material = new Map<string, { passage: string; audio: string | null }>();
+  for (const q of all) {
+    const k = `${q.paper}|${q.group}`;
+    if (q.group && !material.has(k) && (q.passage || q.audio)) material.set(k, { passage: q.passage, audio: q.audio });
+  }
+  return all
+    .filter((q) => wrong.has(q.id) && q.answer != null)
+    .map((q) => {
+      const m = q.group ? material.get(`${q.paper}|${q.group}`) : undefined;
+      return { ...q, passage: q.passage || m?.passage || "", audio: q.audio ?? m?.audio ?? null };
+    });
+}
+
+/** 錯題重做：一題寫一筆作答紀錄，回傳對不對 */
+export async function recordMockAnswer(id: string, pick: number): Promise<boolean> {
+  if (useMock()) return true;
+  const p = await getPage(id);
+  if (!sameDs(p, DS.mockExam)) throw new Error("不是模擬試験的題目");
+  const q = toQuestion(p);
+  await writeAttempt(select(p, "卷") ?? "", q, pick, today());
+  return pick === q.answer;
 }
