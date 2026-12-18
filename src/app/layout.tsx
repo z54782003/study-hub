@@ -6,6 +6,7 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { TxnSheetHost } from "@/components/finance/TxnSheet";
 import { QuickAdd } from "@/components/QuickAdd";
+import { AnswerResender } from "@/components/AnswerResender";
 
 // 思源黑體（使用者 2026-11-29 選的）；build 時下載、跟 App 一起部署
 const notoTC = Noto_Sans_TC({ weight: ["400", "500", "700"], subsets: ["latin"], display: "swap", preload: false, variable: "--font-noto-tc" });
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <TxnSheetHost />
         <QuickAdd />
         <ServiceWorker />
+        <AnswerResender />
       </body>
     </html>
   );

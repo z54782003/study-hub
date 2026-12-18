@@ -62,15 +62,19 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   }
 
   const d0 = (await searchParams).d;
-  const t = await getToday(d0 && /^\d{4}-\d{2}-\d{2}$/.test(d0) && d0 < today() ? d0 : undefined);
-  const dayWord = t.past ? "這天" : "今天";
-  // 生活：記帳、日記、信用卡帳單（Life Planner；讀不到就在卡片裡說）
-  const [txnsR, journalR, statementsR, plannerR] = await Promise.allSettled([
-    dayTxns(t.date),
-    getJournal(t.date),
-    t.past ? Promise.resolve([]) : getStatements(),
-    t.past ? Promise.resolve(null) : getPlannerTasks(t.date),
+  const day = d0 && /^\d{4}-\d{2}-\d{2}$/.test(d0) && d0 < today() ? d0 : today();
+  const past = day < today();
+  // 學習資料和生活（記帳、日記、信用卡帳單、待辦；Life Planner，讀不到就在卡片裡說）同時讀，不用等前一段
+  const [t, [txnsR, journalR, statementsR, plannerR]] = await Promise.all([
+    getToday(day),
+    Promise.allSettled([
+      dayTxns(day),
+      getJournal(day),
+      past ? Promise.resolve([]) : getStatements(),
+      past ? Promise.resolve(null) : getPlannerTasks(day),
+    ]),
   ]);
+  const dayWord = t.past ? "這天" : "今天";
   const planner = plannerR.status === "fulfilled" && plannerR.value ? plannerR.value : null;
   const spent = txnsR.status === "fulfilled" ? daySpent(txnsR.value, t.date) : null;
   const bills = statementsR.status === "fulfilled" ? dueStatements(statementsR.value, t.date) : [];

@@ -1,6 +1,7 @@
 import "server-only";
 import { Client, isFullPage } from "@notionhq/client";
 import type { PageObjectResponse, QueryDataSourceParameters } from "@notionhq/client";
+import { semaphore } from "./semaphore";
 
 let client: Client | null = null;
 
@@ -8,9 +9,38 @@ export function hasNotion(): boolean {
   return Boolean(process.env.NOTION_TOKEN);
 }
 
+/**
+ * 同一個伺服器實例同時最多幾個 Notion 請求。各頁的查詢、unstable_cache 背景重抓會疊在一起，
+ * 一次全丟出去容易被限流（429，2026-12-16 首頁看過）；排隊的請求等前面的回來再送。
+ */
+export const NOTION_CONCURRENCY = 5;
+/** 單一請求（拿到 slot 之後）最多等幾秒；SDK 預設 60 秒，比頁面能等的還久 */
+const REQUEST_TIMEOUT_MS = 20_000;
+
+const slots = semaphore(NOTION_CONCURRENCY);
+
+/** 排隊＋逾時的 fetch：body 讀完才放出 slot，逾時就真的中止連線（不是只放棄等待） */
+async function throttledFetch(url: string, init?: RequestInit): Promise<Response> {
+  await slots.acquire();
+  try {
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    const body = await res.text();
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  } finally {
+    slots.release();
+  }
+}
+
 export function notion(): Client {
   if (!process.env.NOTION_TOKEN) throw new Error("NOTION_TOKEN 未設定");
-  client ??= new Client({ auth: process.env.NOTION_TOKEN });
+  client ??= new Client({
+    auth: process.env.NOTION_TOKEN,
+    fetch: throttledFetch as never,
+    // 排隊時間也算在 SDK 的逾時裡，所以比單一請求的逾時長
+    timeoutMs: 45_000,
+    // 429 的 retry-after 常是 59 秒：等那麼久頁面早就逾時了，最多等 8 秒重試一次就好
+    retry: { maxRetries: 2, maxRetryDelayMs: 8_000 },
+  });
   return client;
 }
 

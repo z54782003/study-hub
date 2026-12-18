@@ -17,13 +17,11 @@ import { charDiff } from "@/lib/diff";
 import { recallQuestion, type RecallItem } from "@/lib/recall";
 import { choiceQuestion, kanjiChoices, type KanjiStep } from "@/lib/choices";
 import { StatusMessage } from "@/components/StatusMessage";
+import { FAILED_KEY, postAnswer, sessionMounted, verbAnswer, verbPrompt, type Pending } from "@/lib/answerSync";
 
 type Result = { item: ReviewItem; correct: boolean; answer?: string };
-type Pending = { item: ReviewItem; correct: boolean; answer?: string; method?: GradeMethod; feedback?: string };
 type Sync = { pending: number; failed: Pending[] };
 type SavedProgress = { items: ReviewItem[]; index: number; results: Result[]; startedAt: number; savedAt: number };
-
-const FAILED_KEY = "review-failed";
 
 /** 不會連點誤觸：換題（或換步驟）後 0.7 秒內的「不會」不算 */
 function useTapGuard(key: unknown = 0, ms = 700) {
@@ -35,29 +33,6 @@ function useTapGuard(key: unknown = 0, ms = 700) {
 }
 
 const KIND_LABEL: Record<ReviewItem["kind"], string> = { quiz: "題庫", n3: "N3 單字", grammar: "文型", vocab: "單字", verb: "動詞の形", kanji: "漢字" };
-
-/** 動詞題的題目與正確答案（寫進作答紀錄用） */
-const verbPrompt = (v: VerbItem) =>
-  v.mode === "group" ? `${v.dict}（${v.reading}）是第幾類？` : `${v.dict}（${v.reading}）→ ${FORM_LABEL[v.form as VerbForm] ?? v.form}`;
-const verbAnswer = (v: VerbItem) =>
-  v.mode === "group" ? GROUP_OF[v.cls] : v.answer.word === v.answer.reading ? v.answer.word : `${v.answer.word}（${v.answer.reading}）`;
-
-async function postAnswer(p: Pending) {
-  const res = await fetch("/api/review/answer", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      kind: p.item.kind,
-      id: p.item.id,
-      correct: p.correct,
-      answer: p.answer,
-      method: p.method,
-      feedback: p.feedback,
-      ...(p.item.kind === "verb" ? { prompt: verbPrompt(p.item), reference: verbAnswer(p.item) } : {}),
-    }),
-  });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
-}
 
 export function ReviewSession({ source }: { source: ReviewSource }) {
   const mode = source.src;
@@ -96,14 +71,20 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
     setItems(null);
     setIndex(0);
     setResults([]);
+    setLoadError(null);
     startedAt.current = Date.now();
-    fetch(`/api/review?${query}`)
+    // 重新出題或換條件時，上一次還沒回來的請求作廢，不會蓋掉新的題目
+    const ctrl = new AbortController();
+    fetch(`/api/review?${query}`, { signal: ctrl.signal })
       .then(async (r) => {
         const data = await r.json();
         if (!r.ok) throw new Error(data.error ?? r.statusText);
         setItems(data.items);
       })
-      .catch((e) => setLoadError(e.message));
+      .catch((e) => {
+        if (!ctrl.signal.aborted) setLoadError(e.message);
+      });
+    return () => ctrl.abort();
   }, [query, saveKey, restart]);
 
   // 每答一題就記下進度（只存在這台裝置）；做完就清掉
@@ -117,6 +98,7 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
 
   // 寫回失敗的作答存在這台裝置：重新整理、關掉 App 再回來還在，可以重試
   const failedLoaded = useRef(false);
+  useEffect(() => sessionMounted(), []);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(FAILED_KEY) ?? "[]") as Pending[];

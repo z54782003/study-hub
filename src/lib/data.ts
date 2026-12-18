@@ -128,7 +128,7 @@ const cachedGrammarAll = unstable_cache(() => queryAll(DS.n3Grammar), ["n3-gramm
 // N3／N2+ 字的編號（排序好）：算「已學幾個／剩幾個」用
 const cachedN3Numbers = unstable_cache(
   async () =>
-    (await queryAll(DS.n3Words, N3_LEVEL_FILTER, [{ property: "編號 / 번호", direction: "ascending" }], 5000))
+    (await queryAll(DS.n3Words, N3_LEVEL_FILTER, [{ property: "編號 / 번호", direction: "ascending" }], 5000, ["編號 / 번호"]))
       .map((p) => num(p, "編號 / 번호"))
       .filter((n) => n > 0),
   ["n3-numbers"],
@@ -211,7 +211,7 @@ const grammarRow = (p: Page): GrammarRow => ({
  * 不然一答題熟悉度變了，今天的文型就跳到下一個。
  */
 const cachedTodayGrammar = unstable_cache(
-  async (_day: string): Promise<string | null> => firstUnlearnedGrammar(GRAMMAR_ORDER, (await queryAll(DS.n3Grammar)).map(grammarRow)),
+  async (_day: string): Promise<string | null> => firstUnlearnedGrammar(GRAMMAR_ORDER, (await cachedGrammarAll()).map(grammarRow)),
   ["n3-grammar-today-v1"],
   { revalidate: 2 * 86400 },
 );
@@ -939,7 +939,7 @@ export async function noteLessons(): Promise<Record<string, number[]>> {
 // 要讀全部課堂筆記，課次很少變，快取一小時
 const cachedNoteLessons = unstable_cache(
   async (): Promise<Record<string, number[]>> => {
-    const notes = await queryAll(DS.isiNotes, undefined, undefined, 2000);
+    const notes = await queryAll(DS.isiNotes, undefined, undefined, 2000, ["レベル", "課次"]);
     const out: Record<string, Set<number>> = {};
     for (const p of notes) {
       const level = select(p, "レベル");
@@ -952,43 +952,51 @@ const cachedNoteLessons = unstable_cache(
   { revalidate: 3600 },
 );
 
-/** 今天的預習頁（列 W3 底下全部子頁＋讀區塊很貴；按日期快取 10 分鐘） */
+/** 今天的預習頁。列 W3 底下全部子頁很貴、又很少變，另外快取 30 分鐘；頁面內容照舊 10 分鐘 */
 const findPreviewPage = (day: string) => cachedPreviewPage(day);
-const cachedPreviewPage = unstable_cache(readPreviewPage, ["preview-page-v1"], { revalidate: 600 });
+const cachedPreviewPage = unstable_cache(readPreviewPage, ["preview-page-v2"], { revalidate: 600 });
+
+const cachedW3Pages = unstable_cache(
+  async (_day: string): Promise<ChildPage[]> => {
+    const pages: ChildPage[] = [];
+    let cursor: string | undefined;
+    do {
+      const res = await notion().blocks.children.list({ block_id: W3_PARENT_PAGE, start_cursor: cursor, page_size: 100 });
+      for (const b of res.results) {
+        if (isFullBlock(b) && b.type === "child_page") pages.push({ id: b.id, title: b.child_page.title, createdTime: b.created_time });
+      }
+      cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
+    } while (cursor);
+    return pages;
+  },
+  ["w3-pages-v1"],
+  { revalidate: 1800 },
+);
 
 async function readPreviewPage(day: string) {
-  const pages: ChildPage[] = [];
-  let cursor: string | undefined;
-  do {
-    const res = await notion().blocks.children.list({ block_id: W3_PARENT_PAGE, start_cursor: cursor, page_size: 100 });
-    for (const b of res.results) {
-      if (isFullBlock(b) && b.type === "child_page") pages.push({ id: b.id, title: b.child_page.title, createdTime: b.created_time });
-    }
-    cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
-  } while (cursor);
-  const hit = pickPreviewPage(pages, day, TZ);
+  const hit = pickPreviewPage(await cachedW3Pages(day), day, TZ);
   if (!hit) return null;
 
   // 讀預習頁的第一層區塊，抓課次、考試預告、文法點
   const res = await notion().blocks.children.list({ block_id: hit.id, page_size: 100 });
   const plain = (rich: { plain_text: string }[]) => rich.map((r) => r.plain_text).join("").trim();
-  const blocks: SimpleBlock[] = await Promise.all(
-    res.results.filter(isFullBlock).map(async (b) => {
+  // 表格一次最多讀 3 個；某個表格讀不到就當空表，不讓整張預習卡消失
+  const blocks: SimpleBlock[] = await mapLimit(res.results.filter(isFullBlock), 3, async (b): Promise<SimpleBlock> => {
       if (b.type === "table") {
         // 文法整理常做成表格：讀出每一列的儲存格
-        const rows = await notion().blocks.children.list({ block_id: b.id, page_size: 100 });
-        return {
-          type: "table",
-          text: "",
-          boldStart: false,
-          rows: rows.results.filter(isFullBlock).flatMap((r) => (r.type === "table_row" ? [r.table_row.cells.map(plain)] : [])),
-        };
+        const rows = await notion()
+          .blocks.children.list({ block_id: b.id, page_size: 100 })
+          .then((r) => r.results.filter(isFullBlock).flatMap((r) => (r.type === "table_row" ? [r.table_row.cells.map(plain)] : [])))
+          .catch((e) => {
+            console.error("預習頁表格讀取失敗", e);
+            return [] as string[][];
+          });
+        return { type: "table", text: "", boldStart: false, rows };
       }
       const rich = (b as unknown as Record<string, { rich_text?: { plain_text: string; annotations: { bold: boolean } }[] }>)[b.type]
         ?.rich_text ?? [];
       return { type: b.type, text: rich.map((r) => r.plain_text).join(""), boldStart: Boolean(rich[0]?.annotations.bold) };
-    }),
-  );
+  });
   return { title: hit.title, url: `https://www.notion.so/${hit.id.replace(/-/g, "")}`, ...summarizePreview(blocks) };
 }
 
@@ -1444,6 +1452,8 @@ export async function lookupWords(q0: string): Promise<LookupResult> {
 
 export type Attempt = { id: string; day: string; title: string; kind: string; correct: boolean; answer: string; reference: string; url: string };
 
+/** toAttempt 用到的欄位：作答紀錄一個月可能上千筆，只讀這幾欄 */
+const ATTEMPT_PROPS = ["日期", "題目", "類型", "結果", "我的答案", "正確答案", "來源頁面"];
 const toAttempt = (p: Page, fallbackDay: string): Attempt => ({
   id: p.id,
   day: date(p, "日期") ?? fallbackDay,
@@ -1464,6 +1474,7 @@ async function attemptsBetween(from: string, to: string): Promise<Attempt[]> {
     { and: [{ property: "日期", date: { on_or_after: from } }, { property: "日期", date: { on_or_before: to } }] },
     [{ property: "日期", direction: "descending" }],
     5000,
+    ATTEMPT_PROPS,
   );
   return pages.map((p) => toAttempt(p, day));
 }
@@ -1538,7 +1549,7 @@ async function studyDays(q: Quarter, day: string): Promise<number> {
         { property: "Date", date: { on_or_before: day } },
         { property: "🇯🇵 Class Review", checkbox: { equals: true } },
       ],
-    }),
+    }, undefined, 500, ["Date"]),
     ...quarterMonths(q, day).map((m) => monthStats(m, day, todayStats)),
   ]);
   const days = new Set(journal.flatMap((p) => date(p, "Date") ?? []));
@@ -1551,12 +1562,12 @@ async function autoValue(kind: AutoKind, target: number, q: Quarter, day: string
     // TED Log：這一季有「完成日」的 talk
     const done = await queryAll(DS.tedLog, {
       and: [{ property: "完成日", date: { on_or_after: q.start } }, { property: "完成日", date: { on_or_before: q.end } }],
-    });
+    }, undefined, 500, ["完成日"]);
     return done.length;
   }
   if (kind === "days") return studyDays(q, day);
   // 積壓＝初級還沒複習的課堂筆記；清掉幾篇＝目標篇數 − 還剩幾篇
-  const left = await queryAll(DS.isiNotes, { and: [{ property: "レベル", select: { equals: "初級" } }, { property: "複習", select: { equals: "未複習" } }] });
+  const left = await queryAll(DS.isiNotes, { and: [{ property: "レベル", select: { equals: "初級" } }, { property: "複習", select: { equals: "未複習" } }] }, undefined, 500, ["複習"]);
   return Math.max(target - left.length, 0);
 }
 
