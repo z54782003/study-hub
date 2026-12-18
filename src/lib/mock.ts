@@ -155,6 +155,16 @@ export function mockReview(): ReviewItem[] {
       confusable: "〜たところ（客觀上剛結束）",
       status: "未學",
     },
+    {
+      kind: "grammar",
+      id: "n2-1",
+      pattern: "〜うちに",
+      meaning: "趁著…的時候（狀態改變之前做）",
+      connection: "V辞書形／Nの＋うちに",
+      confusable: "〜間（あいだ）に：只表示期間，不強調「改變之前」",
+      status: "學習中",
+      n2: true,
+    },
   ];
 }
 

@@ -69,6 +69,8 @@ export type GrammarItem = {
   connection: string;
   confusable: string;
   status: string | null;
+  /** N2 文法資料庫的文型（沒有就是 N3 文型） */
+  n2?: boolean;
 };
 
 /** 📖 單字庫的字（日文依課次、英文依熟悉度） */

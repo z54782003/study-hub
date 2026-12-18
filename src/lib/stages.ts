@@ -27,8 +27,9 @@ export const needsDebtCheck = (stage: Stage, day: string) => typeof stage.n3Word
  * 期末衝刺＝題庫到期題；寒假清債＝題庫 ❌／未作答（N3 單字開始後加 N3 單字）；
  * 1 月期＝題庫＋N3 單字＋文型；4 月期＝題庫＋N3 到期字＋忘記的文型。
  */
-export function reviewParts(stage: Stage, n3WordsActive: boolean): { quiz: Stage["quiz"]; n3: boolean; grammar: boolean } {
-  return { quiz: stage.quiz, n3: stage.n3Review || n3WordsActive, grammar: stage.n3Review };
+export function reviewParts(stage: Stage, n3WordsActive: boolean): { quiz: Stage["quiz"]; n3: boolean; grammar: boolean; n2: boolean } {
+  // N2 文法的到期複習跟 N3 文型一樣，從 1 月期開始（期末衝刺、寒假清債只做題庫）
+  return { quiz: stage.quiz, n3: stage.n3Review || n3WordsActive, grammar: stage.n3Review, n2: stage.n3Review };
 }
 
 /** 還沒出新 N3 單字時，說明什麼時候開始（/n3 頁用） */

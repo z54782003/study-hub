@@ -33,6 +33,7 @@ function useTapGuard(key: unknown = 0, ms = 700) {
 }
 
 const KIND_LABEL: Record<ReviewItem["kind"], string> = { quiz: "題庫", n3: "N3 單字", grammar: "文型", vocab: "單字", verb: "動詞の形", kanji: "漢字" };
+const kindLabel = (item: ReviewItem) => (item.kind === "grammar" && item.n2 ? "N2 文法" : KIND_LABEL[item.kind]);
 
 export function ReviewSession({ source }: { source: ReviewSource }) {
   const mode = source.src;
@@ -225,7 +226,7 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
             <ul className="mt-2 space-y-2">
               {wrong.map(({ item, answer }) => (
                 <li key={item.id} className="rounded-xl border border-line bg-card px-3 py-2 text-sm">
-                  <span className="mr-2 text-xs text-muted">{KIND_LABEL[item.kind]}</span>
+                  <span className="mr-2 text-xs text-muted">{kindLabel(item)}</span>
                   {item.kind === "quiz" && (
                     <>
                       <span className={hasReadings(item.prompt) ? "leading-[2.2]" : ""} lang="ja"><Ruby text={item.prompt} /></span>
@@ -282,7 +283,7 @@ export function ReviewSession({ source }: { source: ReviewSource }) {
       <div className="flex items-center justify-between gap-3 text-sm text-muted">
         <span className="min-w-0">
           {mode !== "due" && sourceLabel(source)}
-          {mode === "due" && KIND_LABEL[item.kind]}
+          {mode === "due" && kindLabel(item)}
           {item.kind === "quiz" && item.qtype && !("qtype" in source && source.qtype) && `・${item.qtype}`}
           {item.kind === "n3" && `・${item.source === "due" ? "到期複習" : "今日新字"}`}
           {mode === "due" && item.kind === "vocab" && item.lesson && `・${item.lesson}`}

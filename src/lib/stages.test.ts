@@ -32,11 +32,11 @@ describe("stages", () => {
     expect(needsDebtCheck(stageFor("2027-01-07"), "2027-01-07")).toBe(false);
   });
   it("decides what goes into the due review", () => {
-    expect(reviewParts(stageFor("2026-11-20"), false)).toEqual({ quiz: "due", n3: false, grammar: false });
-    expect(reviewParts(stageFor("2026-12-20"), false)).toEqual({ quiz: "debt", n3: false, grammar: false });
-    expect(reviewParts(stageFor("2027-01-02"), true)).toEqual({ quiz: "debt", n3: true, grammar: false });
-    expect(reviewParts(stageFor("2027-01-07"), true)).toEqual({ quiz: "due", n3: true, grammar: true });
-    expect(reviewParts(stageFor("2027-05-01"), false)).toEqual({ quiz: "due", n3: true, grammar: true });
+    expect(reviewParts(stageFor("2026-11-20"), false)).toEqual({ quiz: "due", n3: false, grammar: false, n2: false });
+    expect(reviewParts(stageFor("2026-12-20"), false)).toEqual({ quiz: "debt", n3: false, grammar: false, n2: false });
+    expect(reviewParts(stageFor("2027-01-02"), true)).toEqual({ quiz: "debt", n3: true, grammar: false, n2: false });
+    expect(reviewParts(stageFor("2027-01-07"), true)).toEqual({ quiz: "due", n3: true, grammar: true, n2: true });
+    expect(reviewParts(stageFor("2027-05-01"), false)).toEqual({ quiz: "due", n3: true, grammar: true, n2: true });
   });
   it("explains when N3 words start", () => {
     expect(n3WordsStart("2026-11-20")).toBe("寒假清債題庫積壓清空或 1/1 開始，先到的那天");

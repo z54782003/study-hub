@@ -37,7 +37,7 @@ export function recallQuestion(item: RecallItem, mode?: "reading" | "meaning"): 
       cueLang: "ja",
       ask: "寫出意思或用法（中文說明或造一個例句都可以）",
       placeholder: "例：表示目的，為了～",
-      question: `N3 文型「${item.pattern}」是什麼意思、怎麼用？`,
+      question: `${item.n2 ? "N2" : "N3"} 文型「${item.pattern}」是什麼意思、怎麼用？`,
       reference: [`意思：${item.meaning}`, item.connection && `接續：${item.connection}`].filter(Boolean).join("／"),
     };
   }

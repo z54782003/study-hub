@@ -27,7 +27,7 @@ import { tedDoneChange } from "./tedLog";
 import { dayStats, monthEnd, shiftMonth, streak, type DayStat } from "./history";
 import { autoKind, quarterMonths, quarterOf, type AutoKind, type Quarter } from "./goals";
 import { EVIU_STATUSES, eviuProgress, type EviuUnit } from "./eviu";
-import { byN2Order, firstUnlearnedN2, parseN2Examples, type N2Item } from "./n2";
+import { byN2Order, firstUnlearnedN2, n2Due, parseN2Examples, type N2Item } from "./n2";
 import { groupConfusions, type ConfusionRow, type ConfusionWord } from "./confusion";
 import { debtForecast, grammarOn, n3WordsOn, needsDebtCheck, reviewParts, stageFor } from "./stages";
 import { pickPreviewPage, summarizePreview, type ChildPage, type SimpleBlock } from "./preview";
@@ -288,6 +288,17 @@ const toGrammar = (p: Page): GrammarItem => ({
   status: grammarBase(select(p, "熟悉度 / 숙련도")),
 });
 
+const n2ToGrammar = (i: N2Item): GrammarItem => ({
+  kind: "grammar",
+  id: i.id,
+  pattern: i.title,
+  meaning: i.meaning,
+  connection: i.connect,
+  confusable: i.confusable,
+  status: i.status,
+  n2: true,
+});
+
 /**
  * 今晚複習，依學習階段：
  * 期末衝刺＝只有題庫到期題；寒假清債＝只有題庫的 ❌／未作答（N3 單字開始後再加 N3）；
@@ -298,21 +309,23 @@ export async function getReviewQueue(): Promise<ReviewItem[]> {
   const stage = stageFor(day);
   if (useMock()) {
     const parts = reviewParts(stage, false);
-    return mockReview().filter((i) => i.kind === "quiz" || (i.kind === "n3" ? parts.n3 : parts.grammar));
+    return mockReview().filter((i) => i.kind === "quiz" || (i.kind === "n3" ? parts.n3 : i.kind === "grammar" && i.n2 ? parts.n2 : parts.grammar));
   }
   const quizP = stage.quiz === "debt" ? quizDebt(day) : quizDue(day);
   const parts = reviewParts(stage, stage.n3Review || (await n3WordsActive(day)));
-  const [quiz, batch, due, grammar] = await Promise.all([
+  const [quiz, batch, due, grammar, n2] = await Promise.all([
     quizP,
     parts.n3 ? n3Batch(day) : ([] as Page[]),
     parts.n3 ? n3Due(day) : ([] as Page[]),
     parts.grammar ? grammarForReview(day) : ([] as Page[]),
+    // N2 資料庫讀不到不影響其他複習
+    parts.n2 ? cachedN2All().then((all) => n2Due(all, day)).catch((e) => (console.error("N2 文法讀取失敗", e), [] as N2Item[])) : ([] as N2Item[]),
   ]);
   const dueItems = due.slice(0, N3_DUE_LIMIT).map((p) => toN3(p, "due"));
   const dueIds = new Set(dueItems.map((i) => i.id));
   // 今日批次全部考：考過熟悉度才會離開「未學」，沒考的隔天還會排在批次最前面
   const batchItems = batch.filter((p) => !dueIds.has(p.id) && date(p, "上次複習_K") !== day).map((p) => toN3(p, "batch"));
-  return [...quiz.map(toQuiz), ...dueItems, ...batchItems, ...grammar.map(toGrammar)];
+  return [...quiz.map(toQuiz), ...dueItems, ...batchItems, ...grammar.map(toGrammar), ...n2.map(n2ToGrammar)];
 }
 
 export type N3BatchView = {
@@ -332,7 +345,7 @@ export async function getN3Batch(next = false): Promise<N3BatchView> {
     return {
       active,
       words: items.filter((i): i is N3WordItem => i.kind === "n3"),
-      grammar: next || !active ? [] : items.filter((i): i is GrammarItem => i.kind === "grammar"),
+      grammar: next || !active ? [] : items.filter((i): i is GrammarItem => i.kind === "grammar" && !i.n2),
       progress: n3Progress([18, 19, 28, 42], 18, N3_BATCH_SIZE),
     };
   }
@@ -1245,7 +1258,7 @@ async function logAttempt(page: Page, payload: AnswerPayload, day: string) {
   const title = {
     quiz: () => text(page, "題目"),
     n3: () => text(page, "單字 / 단어"),
-    grammar: () => text(page, "文型 / 문형"),
+    grammar: () => text(page, "文型 / 문형") || text(page, "文型"),
     vocab: () => text(page, "單字"),
     verb: () => payload.prompt ?? "",
     kanji: () => text(page, "漢字"),
@@ -1253,7 +1266,7 @@ async function logAttempt(page: Page, payload: AnswerPayload, day: string) {
   const reference = {
     quiz: () => text(page, "正確答案"),
     n3: () => `${text(page, "讀音 / 요미가나")} ${text(page, "中文")}`,
-    grammar: () => text(page, "中文説明 / 중국어 뜻"),
+    grammar: () => text(page, "中文説明 / 중국어 뜻") || text(page, "中文説明"),
     vocab: () => `${text(page, "音標/假名")} ${text(page, "中文翻譯")}`,
     verb: () => payload.reference ?? "",
     kanji: () => [text(page, "音読み"), text(page, "訓読み"), text(page, "中文意思")].filter(Boolean).join("／"),
@@ -1265,7 +1278,7 @@ async function logAttempt(page: Page, payload: AnswerPayload, day: string) {
     properties: {
       題目: w.title(title.slice(0, 200) || "（無題目）"),
       日期: w.date(day),
-      類型: w.select(KIND_LABEL[payload.kind]),
+      類型: w.select(payload.kind === "grammar" && isN2Page(page) ? "N2 文法" : KIND_LABEL[payload.kind]),
       ...(qtype ? { 題型: w.select(qtype) } : {}),
       語言: w.select(english ? "🇬🇧 英文" : "🇯🇵 日文"),
       結果: w.select(payload.correct ? "✅ 對" : "❌ 錯"),
@@ -1333,6 +1346,9 @@ export async function submitAnswer(payload: AnswerPayload): Promise<void> {
       熟悉度_K: w.status(n3NextLevel(select(page, "熟悉度_K"), correct)),
       上次複習_K: w.date(day),
     });
+  } else if (isN2Page(page)) {
+    await updatePage(id, { 熟悉度: w.status(n3NextLevel(select(page, "熟悉度"), correct)), 上次複習: w.date(day) });
+    revalidateTag("n2-grammar");
   } else {
     const next = n3NextLevel(grammarBase(select(page, "熟悉度 / 숙련도")), correct);
     await updatePage(id, {
@@ -2268,6 +2284,8 @@ export async function getConfusions(): Promise<{ words: ConfusionWord[]; from: s
 
 // ── N2 文法（4 月期每天 1 個）────────────────────────────
 
+const isN2Page = (page: Page) => page.parent.type === "data_source_id" && page.parent.data_source_id.replace(/-/g, "") === DS.n2Grammar.replace(/-/g, "");
+
 const toN2 = (p: Page): N2Item => ({
   id: p.id,
   title: text(p, "文型"),
@@ -2318,8 +2336,7 @@ export async function getN2Grammar(): Promise<{ today: N2Item | null; items: N2I
 export async function setN2Status(id: string, status: string): Promise<void> {
   if (useMock()) return;
   const page = await getPage(id);
-  const source = page.parent.type === "data_source_id" ? page.parent.data_source_id.replace(/-/g, "") : "";
-  if (source !== DS.n2Grammar.replace(/-/g, "")) throw new Error("不是 N2 文法的頁面");
+  if (!isN2Page(page)) throw new Error("不是 N2 文法的頁面");
   await updatePage(id, { 熟悉度: w.status(status), 上次複習: w.date(today()) });
   revalidateTag("n2-grammar");
 }
