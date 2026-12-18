@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { getMonthlyNumbers } from "@/lib/monthlyData";
+import { monthlyLines } from "@/lib/monthly";
+import { MonthlyWrite } from "./MonthlyWrite";
 import { getFavorites, getGoals, getHistoryView, today } from "@/lib/data";
 import { favTab } from "@/lib/favorites";
 import { FavoritesView, type FavLists } from "./FavoritesView";
@@ -161,6 +164,11 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <GoalsSection now={now} />
       </Suspense>
 
+      {/* 這個月的數字（月底回顧）：要讀日記、TED、記帳，比較慢，後到 */}
+      <Suspense key={month} fallback={<section aria-label="這個月" className="card mb-4 h-32 animate-pulse p-4"><h2 className="text-[15px] font-bold">{mo} 月回顧</h2><p className="mt-2 text-sm text-muted">讀取中…</p></section>}>
+        <MonthlySection month={month} />
+      </Suspense>
+
       <section className="card mb-5 p-4">
         <div className="mb-3 flex items-center">
           <Link href={prev} scroll={false} data-keep-scroll aria-label="上個月" className="grid size-11 place-items-center text-accent">
@@ -232,6 +240,23 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <DayAttempts key={selected} items={dayItems} initialKind={q.k ?? null} />
       </section>
     </KeepScroll>
+  );
+}
+
+async function MonthlySection({ month }: { month: string }) {
+  const { numbers, errors } = await getMonthlyNumbers(month);
+  const mo = Number(month.slice(5, 7));
+  return (
+    <section aria-label={`${mo} 月回顧`} className="card mb-4 p-4">
+      <h2 className="text-[15px] font-bold">{mo} 月回顧</h2>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-ink-2">
+        {monthlyLines(numbers).map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+      {errors.length > 0 && <p className="mt-2 text-xs text-muted">有些資料讀不到：{errors.join("；")}</p>}
+      <MonthlyWrite month={month} label={`${month.slice(0, 4)} 年 ${mo} 月`} />
+    </section>
   );
 }
 

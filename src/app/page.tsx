@@ -123,7 +123,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             href: `/review/session?${sourceQuery({ src: "vocab", lang: "ja", level: "初級", lessons: [beginnerLesson], count: 50 })}`,
           }
         : null,
-    "n2-grammar": stage.mustTasks.includes("n2-grammar") ? { id: "n2-grammar", title: "N2 文法 1 個", sub: "N2 文法資料還沒建立" } : null,
+    "n2-grammar": stage.mustTasks.includes("n2-grammar")
+      ? t.n2
+        ? { id: "n2-grammar", title: `N2 文法：${t.n2.title}`, sub: t.n2.meaning || undefined, href: "/ja/n2" }
+        : { id: "n2-grammar", title: "N2 文法 1 個", sub: t.past ? undefined : "N2 文法資料庫沒有還沒學的文型", href: "/ja/n2" }
+      : null,
     preview: school ? { id: "preview", title: "預習", sub: t.preview ? t.preview.title : "今天的預習頁還沒產生", href: t.preview?.url, external: true } : null,
     n3: t.n3
       ? { id: "n3", title: `N3 單字 ${t.n3.count} 個`, sub: t.n3.grammar.length ? `文型：${t.n3.grammar.map((g) => g.name).join("、")}` : "今日批次", href: t.past ? undefined : "/n3" }

@@ -12,6 +12,8 @@ export const DS = {
   tadokuLog: process.env.DS_TADOKU_LOG ?? "ff956b29-87b5-4995-8026-b2947331d885", // 📚 多読紀錄
   kanji: process.env.DS_KANJI ?? "a05cd8c3-2228-4aca-af1f-d7d6d95f3980", // 🈴 漢字庫（HSJ）
   goals: process.env.DS_GOALS ?? "52f097c5-7668-82f0-9186-07bf435b1b7a", // 🏔 Goals（Life Planner：年→季→月）
+  n2Grammar: process.env.DS_N2_GRAMMAR ?? "43a097c5-7668-818f-b13f-000b5b43f57a", // N2 文法（2026-12-18 建，Japanese 日本語底下；4 月期每天 1 個）
+  monthlyReview: process.env.DS_MONTHLY_REVIEW ?? "38501ad4-8240-4153-948b-5b5c75de28c3", // Monthly Review（Life Planner／System；Year＋Order＝月）
   tasks: process.env.DS_TASKS ?? "66220cad-19e4-4eae-9019-7c3708e8c599", // 📅 Tasks（Life Planner 的待辦）
   eviu: process.env.DS_EVIU ?? "26eff28f-4786-4617-bc65-7989cd6f5950", // 📚 EVIU Units（English Vocabulary in Use）
   // Life Planner 的 Finance（Finance databases 頁底下；integration 要連線到那一頁）

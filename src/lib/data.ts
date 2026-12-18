@@ -27,6 +27,7 @@ import { tedDoneChange } from "./tedLog";
 import { dayStats, monthEnd, shiftMonth, streak, type DayStat } from "./history";
 import { autoKind, quarterMonths, quarterOf, type AutoKind, type Quarter } from "./goals";
 import { EVIU_STATUSES, eviuProgress, type EviuUnit } from "./eviu";
+import { byN2Order, firstUnlearnedN2, parseN2Examples, type N2Item } from "./n2";
 import { groupConfusions, type ConfusionRow, type ConfusionWord } from "./confusion";
 import { debtForecast, grammarOn, n3WordsOn, needsDebtCheck, reviewParts, stageFor } from "./stages";
 import { pickPreviewPage, summarizePreview, type ChildPage, type SimpleBlock } from "./preview";
@@ -1062,7 +1063,7 @@ export async function getToday(day = today()): Promise<TodayData> {
   const weekend = isWeekend(day);
 
   const stage = stageFor(day);
-  const [calendar, preview, homework, review, batch, grammarAll, notes, ted, books, pendingNotes, n3On, grammarNames, debt] = await Promise.all([
+  const [calendar, preview, homework, review, batch, grammarAll, notes, ted, books, pendingNotes, n3On, grammarNames, debt, n2] = await Promise.all([
     safe("行事曆", () => calendarEvents(day), null),
     weekend ? null : safe("每日預習", () => findPreviewPage(day), null),
     safe(
@@ -1109,6 +1110,7 @@ export async function getToday(day = today()): Promise<TodayData> {
           },
           null,
         ),
+    past || !stage.mustTasks.includes("n2-grammar") ? null : safe("N2 文法", async () => (await getN2Grammar()).today, null),
   ]);
   const tedPage = ted.find((p) => !text(p, "Talk").includes("模板"));
   const note = notes[0];
@@ -1154,6 +1156,7 @@ export async function getToday(day = today()): Promise<TodayData> {
     },
     pendingNotes: pendingNotes.length ? { count: pendingNotes.length, oldest: pendingNotes[0].title } : null,
     debt,
+    n2: n2 ? { title: n2.title, meaning: n2.meaning } : null,
     ted: tedPage ? { title: text(tedPage, "Talk"), url: `/ted/${tedPage.id}`, progress: select(tedPage, "進度") } : null,
     books: books.map((p) => ({ title: text(p, "Name"), url: p.url, type: select(p, "Type") })),
     // 待辦已移到 tasksData.ts；欄位留給型別／假資料
@@ -1516,6 +1519,13 @@ async function monthStats(month: string, day: string, todayStats: Record<string,
   if (month < day.slice(0, 7)) return statsBetween(first, monthEnd(month));
   if (month > day.slice(0, 7)) return {};
   return { ...(day > first ? await statsBetween(first, addDays(day, -1)) : {}), ...todayStats };
+}
+
+/** 某個月每天的作答統計（月底回顧用；當月的今天即時讀） */
+export async function monthAttemptStats(month: string): Promise<Record<string, DayStat>> {
+  const day = today();
+  const todayStats = month === day.slice(0, 7) ? dayStats(await attemptsBetween(day, day)) : {};
+  return monthStats(month, day, todayStats);
 }
 
 export type HistoryView = {
@@ -2244,4 +2254,57 @@ export async function getConfusions(): Promise<{ words: ConfusionWord[]; from: s
     listen: text(p, "AI 評語").startsWith("聽寫"),
   }));
   return { words: groupConfusions(rows), from };
+}
+
+// ── N2 文法（4 月期每天 1 個）────────────────────────────
+
+const toN2 = (p: Page): N2Item => ({
+  id: p.id,
+  title: text(p, "文型"),
+  order: numOrNull(p, "順序"),
+  connect: text(p, "接續"),
+  meaning: text(p, "中文説明"),
+  examples: parseN2Examples(text(p, "例句")),
+  confusable: text(p, "易混淆組"),
+  note: text(p, "備註"),
+  status: select(p, "熟悉度"),
+  last: date(p, "上次複習"),
+  url: p.url,
+});
+
+const cachedN2All = unstable_cache(async () => (await queryAll(DS.n2Grammar, undefined, undefined, 1000)).map(toN2).sort(byN2Order), ["n2-grammar-all-v1"], {
+  revalidate: 3600,
+  tags: ["n2-grammar"],
+});
+
+/** 今天的 N2 文法：每天第一次算的結果固定到當天結束（學了以後才不會馬上跳到下一個） */
+const cachedTodayN2 = unstable_cache(async (_day: string): Promise<string | null> => firstUnlearnedN2(await cachedN2All())?.id ?? null, ["n2-grammar-today-v1"], {
+  revalidate: 2 * 86400,
+});
+
+export async function getN2Grammar(): Promise<{ today: N2Item | null; items: N2Item[] }> {
+  if (useMock()) {
+    const mk = (id: string, title: string, order: number, status: string | null): N2Item => ({
+      id, title, order, status, last: null, url: "#", note: "",
+      connect: "V辞書形／Nの＋うちに",
+      meaning: "趁著…的時候（狀態改變之前做）",
+      examples: [{ ja: "若（わか）いうちに旅行（りょこう）したい。", zh: "想趁年輕去旅行。" }],
+      confusable: "〜間に：只表示期間，不強調「改變之前」",
+    });
+    const items = [mk("n2-1", "〜うちに", 1, "學習中"), mk("n2-2", "〜ものの", 2, null), mk("n2-3", "〜わけではない", 3, null)];
+    return { today: items[1], items };
+  }
+  const day = today();
+  const [items, todayId] = await Promise.all([cachedN2All(), cachedTodayN2(day)]);
+  return { today: items.find((i) => i.id === todayId) ?? null, items };
+}
+
+/** 熟悉度改了：寫回熟悉度和上次複習 */
+export async function setN2Status(id: string, status: string): Promise<void> {
+  if (useMock()) return;
+  const page = await getPage(id);
+  const source = page.parent.type === "data_source_id" ? page.parent.data_source_id.replace(/-/g, "") : "";
+  if (source !== DS.n2Grammar.replace(/-/g, "")) throw new Error("不是 N2 文法的頁面");
+  await updatePage(id, { 熟悉度: w.status(status), 上次複習: w.date(today()) });
+  revalidateTag("n2-grammar");
 }

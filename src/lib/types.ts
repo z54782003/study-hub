@@ -24,6 +24,8 @@ export type TodayData = {
   pendingNotes: { count: number; oldest: string } | null;
   /** 寒假清債：題庫積壓（到期的 ❌／未作答）還有幾題、預計哪天清完、N3 單字預計哪天開始 */
   debt?: { left: number; clearOn: string; n3From: string } | null;
+  /** 4 月期：今天的 N2 文法 */
+  n2?: { title: string; meaning: string } | null;
   ted: (Link & { progress: string | null }) | null;
   books: (Link & { type: string | null })[];
   /** Life Planner Tasks：日文／學習類、今天到期（daysLate 0）或逾期的 */

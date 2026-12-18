@@ -17,6 +17,7 @@ export default async function JapanesePage() {
 
       <EntryGroup label="日文內容">
         <EntryCard inGroup href="/n3" icon="layers" title="N3 單字・今日文型" detail="今天這批的單字卡" />
+        <EntryCard inGroup href="/ja/n2" icon="layers" title="N2 文法" detail="4 月期每天一個・接續・例句・易混淆" />
         <EntryCard inGroup href="/ja/lessons" icon="cards" title="できる日本語 單字" detail="各課單字・熟悉度" />
         <EntryCard inGroup href="/ja/kanji" icon="kanji" title="漢字表" detail="HSJⅠ 0–9章・HSJⅡ 1–18章" />
         <EntryCard inGroup href="/ja/verbs" icon="table" title="動詞變化表" detail="11 種形・G1／G2／G3" />
