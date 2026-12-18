@@ -341,8 +341,8 @@ export async function getN3Detail(id: string): Promise<N3Detail | null> {
   const source = page.parent.type === "data_source_id" ? page.parent.data_source_id.replace(/-/g, "") : "";
   if (![DS.n3Words, DS.n3Grammar, DS.kanji].some((ds) => ds.replace(/-/g, "") === source)) throw new Error("不是 N3 單字、文型或漢字的頁面");
   const d = parseDetail((await allChildren(id)).map((b) => ({ type: b.type, text: richText(b) })));
-  // 漢字庫的詳解例句有 VOICEVOX 音檔（gen-audio --kanji，d-內容雜湊）；N3 單字・文型沒有
-  if (d && source === DS.kanji.replace(/-/g, "")) {
+  // 詳解例句的 VOICEVOX 音檔（d-內容雜湊；漢字 gen-audio --kanji、N3 單字・文型 --n3）
+  if (d) {
     const audio = detailAudio(page.id, d.examples.map((e) => e.ja), files(page, AUDIO_PROPERTY));
     d.examples = d.examples.map((e) => (audio[e.ja] ? { ...e, audio: audio[e.ja] } : e));
   }
@@ -421,8 +421,8 @@ export async function vocabAudioUrl(id: string, kind: string): Promise<string | 
     const examples = kanjiExamples(p);
     return Object.values(kanjiExampleAudio(p.id, examples, files(p, AUDIO_PROPERTY))).find((a) => a.fallback.endsWith(`/${kind}`))?.url ?? null;
   }
-  // 漢字庫的詳解例句（d-內容雜湊）
-  if (source === DS.kanji.replace(/-/g, "") && kind.startsWith("d-")) {
+  // 漢字庫、N3 單字・文型的詳解例句（d-內容雜湊）
+  if ([DS.kanji, DS.n3Words, DS.n3Grammar].some((ds) => ds.replace(/-/g, "") === source) && kind.startsWith("d-")) {
     const d = parseDetail((await allChildren(p.id)).map((b) => ({ type: b.type, text: richText(b) })));
     return Object.values(detailAudio(p.id, d?.examples.map((e) => e.ja) ?? [], files(p, AUDIO_PROPERTY))).find((a) => a.fallback.endsWith(`/${kind}`))?.url ?? null;
   }
